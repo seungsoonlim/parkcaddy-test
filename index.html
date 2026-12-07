@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>파크캐디 · 발음 테스트</title>
+<style>
+:root{--ink:#15231B;--paper:#F2F5EF;--card:#fff;--green:#1E6B3C;--gray:#5F675F;--line:#DCE1DA;--warn:#B85400;--warnbg:#FDEBD6;--okbg:#DCEBDD}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:var(--paper);color:var(--ink);max-width:520px;margin:0 auto;padding:12px 12px 100px}
+h1{font-size:22px;font-weight:800;margin:4px 0 4px}
+.sub{font-size:16px;color:var(--gray);margin-bottom:12px}
+.seg{display:flex;background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:8px}
+.seg button{flex:1;padding:12px 4px;font:inherit;font-size:17px;font-weight:700;color:var(--gray);background:none;border:0}
+.seg button.on{background:var(--green);color:#fff}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.meta{font-size:17px;color:var(--gray);margin-bottom:6px}
+.say{font-size:27px;font-weight:800;line-height:1.45;word-break:keep-all}
+.heard{font-size:19px;line-height:1.5;margin-top:10px;padding-top:10px;border-top:2px solid var(--line)}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:2px solid var(--line);font-size:19px}
+.row:first-child{border-top:0}
+.row .nm{flex:1;font-weight:700}
+.row .v{font-weight:800;min-width:44px;text-align:center;border-radius:8px}
+.v.bad{color:var(--warn);background:var(--warnbg)}
+.v.good{color:var(--green);background:var(--okbg)}
+.v.miss{color:var(--gray);background:var(--line)}
+.btns{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:2px solid var(--line);display:flex;gap:10px;max-width:520px;margin:0 auto}
+.big{flex:1;height:64px;border-radius:14px;border:0;background:var(--green);color:#fff;font-size:22px;font-weight:800}
+.big.ghost{background:var(--card);color:var(--gray);border:2px solid var(--line)}
+.big:disabled{background:var(--gray);opacity:.5}
+.tag{display:inline-block;font-size:15px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--line);color:var(--gray)}
+.tag.ok{background:var(--okbg);color:var(--green)}
+.tag.no{background:var(--warnbg);color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{padding:6px 3px;border-bottom:1px solid var(--line);text-align:center}
+th:first-child,td:first-child{text-align:left}
+.hide{display:none}
+pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--paper);padding:8px;border-radius:8px;max-height:220px;overflow:auto}
+</style>
+</head>
+<body>
+
+<h1>파크캐디 · 발음 테스트</h1>
+<p class="sub">36홀 문장을 소리내어 읽고, 몇 개 틀리는지 셉니다.</p>
+
+<div class="seg" id="modeSeg">
+  <button data-mode="name" class="on">이름 포함</button>
+  <button data-mode="num">숫자만</button>
+</div>
+<div class="seg" id="condSeg">
+  <button data-cond="room" class="on">방 안</button>
+  <button data-cond="wind">바람</button>
+  <button data-cond="field">필드</button>
+</div>
+
+<div class="card" id="runCard">
+  <p class="meta" id="meta"></p>
+  <p class="say" id="say"></p>
+  <p class="meta" id="order" style="margin-top:10px"></p>
+</div>
+
+<div class="card hide" id="resultCard">
+  <p><span class="tag" id="verdict"></span> <span class="tag" id="amb"></span></p>
+  <div id="rows" style="margin-top:8px"></div>
+  <p class="heard" id="heard"></p>
+</div>
+
+<div class="card hide" id="sumCard">
+  <p class="meta" id="sumMeta"></p>
+  <div id="sumBody"></div>
+  <p style="margin-top:10px"><button class="big ghost" style="height:48px;font-size:16px" onclick="copyResult()">결과 복사</button></p>
+  <pre id="dump" class="hide"></pre>
+</div>
+
+<div class="btns">
+  <button class="big ghost" id="resetBtn" onclick="resetRun()">처음부터</button>
+  <button class="big" id="micBtn" onclick="listen()">말하기</button>
+</div>
+
+<script>
+/* ===== 1. 데이터: 연천 A~D 9홀 × 4명 = 36문장 ===== */
+const PAR = {
+  A:[4,3,4,3,4,5,3,3,4],
+  B:[4,4,3,5,4,3,3,3,4],
+  C:[3,5,4,4,3,3,3,4,4],
+  D:[3,4,3,4,4,3,3,4,5]
+};
+const NAMES = ['김 사장','박 사장','이 사장','최 사장'];
+// 홀마다 "말할 점수"를 파 기준으로 고정 (같은 조건끼리 비교하려고 일부러 고정)
+const OFFS = [[0,1,0,0],[1,0,0,1],[0,0,1,0],[1,1,0,0],[0,0,0,1],[0,1,1,0],[1,0,1,0],[0,0,0,0]];
+const KR = ['','하나','둘','셋','넷','다섯','여섯','일곱','여덟','아홉','열'];
+
+const SENTENCES = (() => {
+  const out = [];
+  let k = 0;
+  for (const c of ['A','B','C','D'])
+    for (let h = 0; h < 9; h++) {
+      const par = PAR[c][h];
+      const scores = OFFS[k % OFFS.length].map(o => Math.min(10, Math.max(1, par + o)));
+      out.push({ course: c, hole: h + 1, par, scores });
+      k++;
+    }
+  return out;
+})();
+
+/* ===== 2. 상태 ===== */
+let mode = 'name';          // name | num
+let cond = 'room';          // room | wind | field
+let idx = 0;
+let results = [];
+let t0 = 0;
+let busy = false;
+
+const $ = s => document.querySelector(s);
+
+/* ===== 3. 화면 ===== */
+function sentenceText(s) {
+  if (mode === 'num') return s.scores.map(n => KR[n]).join(', ');
+  return s.scores.map((n, i) => `${NAMES[i]} ${KR[n]}`).join(', ');
+}
+
+function render() {
+  const s = SENTENCES[idx];
+  if (!s) return finish();
+  $('#meta').textContent = `${idx + 1} / 36 · ${s.course}코스 ${s.hole}번 홀 · 파 ${s.par}`;
+  $('#say').textContent = sentenceText(s);
+  $('#order').textContent = mode === 'num' ? '순서: 김 → 박 → 이 → 최' : '네 명을 이름과 함께 읽으세요';
+  $('#micBtn').textContent = '말하기';
+  $('#micBtn').disabled = false;
+  $('#resultCard').classList.add('hide');
+}
+
+function setMode(m) {
+  if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
+  mode = m; results = []; idx = 0;
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  $('#sumCard').classList.add('hide');
+  render();
+}
+function setCond(c) {
+  if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
+  cond = c; results = []; idx = 0;
+  document.querySelectorAll('#condSeg button').forEach(b => b.classList.toggle('on', b.dataset.cond === c));
+  $('#sumCard').classList.add('hide');
+  render();
+}
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll('#condSeg button').forEach(b => b.onclick = () => setCond(b.dataset.cond));
+
+/* ===== 4. 숫자 읽기 ===== */
+// 긴 단어를 먼저 본다 (일곱 > 일, 넷 > 네)
+const NUM_TOKENS = ['일곱','여섯','다섯','아홉','여덟','하나','열','둘','셋','넷','한','두','세','네','육','칠','팔','구','오','사','삼','이','일'];
+const NUM_VAL = {일곱:7,여섯:6,다섯:5,아홉:9,여덟:8,하나:1,열:10,둘:2,셋:3,넷:4,한:1,두:2,세:3,네:4,육:6,칠:7,팔:8,구:9,오:5,사:4,삼:3,이:2,일:1};
+
+function readNumberAt(s, i) {
+  const ch = s[i];
+  if (ch >= '0' && ch <= '9') {
+    // "10"이면 두 자리
+    if (ch === '1' && s[i + 1] === '0') return { v: 10, len: 2 };
+    return { v: Number(ch), len: 1 };
+  }
+  for (const t of NUM_TOKENS) if (s.startsWith(t, i)) return { v: NUM_VAL[t], len: t.length };
+  return null;
+}
+
+// 들린 문장에서 (이름별) 숫자를 뽑는다
+function parse(heard) {
+  const s = heard.replace(/[^가-힣0-9]/g, '');      // 공백·쉼표 제거
+  const out = { s, got: [null, null, null, null], extra: [] };
+  if (mode === 'num') {
+    let i = 0, k = 0;
+    while (i < s.length && k < 4) {
+      const n = readNumberAt(s, i);
+      if (n) { out.got[k++] = n.v; i += n.len; } else i++;
+    }
+    return out;
+  }
+  // 이름 포함: 이름 위치를 찾고 그 뒤 첫 숫자
+  const pos = NAMES.map(nm => s.indexOf(nm.replace(/\s/g, '')));
+  pos.forEach((p, i) => {
+    if (p < 0) return;
+    let j = p + NAMES[i].replace(/\s/g, '').length;
+    while (j < s.length) {
+      const n = readNumberAt(s, j);
+      if (n) { out.got[i] = n.v; return; }
+      const nextName = pos.find((q, q2) => q > j && q2 !== i);
+      if (nextName !== undefined && j >= nextName) return;
+      j++;
+    }
+  });
+  return out;
+}
+
+function scoreOne(heard, s) {
+  const p = parse(heard);
+  const ok = s.scores.map((v, i) => p.got[i] === v);
+  return { p, ok, all: ok.every(Boolean), got: p.got };
+}
+
+/* ===== 5. 음성 인식 ===== */
+function listen() {
+  if (busy) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  busy = true;
+  const btn = $('#micBtn');
+  btn.textContent = '듣는 중…';
+  btn.disabled = true;
+
+  const rec = new SR();
+  rec.lang = 'ko-KR';
+  rec.interimResults = false;
+  rec.maxAlternatives = 3;
+  t0 = Date.now();
+
+  let done = false;
+  rec.onresult = e => {
+    done = true;
+    const r = e.results[0];
+    const alts = [];
+    for (let i = 0; i < r.length; i++) alts.push(r[i].transcript.trim());
+    accept(alts);
+  };
+  rec.onerror = e => {
+    done = true;
+    busy = false;
+    btn.textContent = '말하기';
+    btn.disabled = false;
+    const msg = e.error === 'not-allowed' ? '마이크 권한을 허용해주세요.'
+      : e.error === 'no-speech' ? '소리가 안 들렸어요. 다시 눌러주세요.'
+      : '오류: ' + e.error;
+    alert(msg);
+  };
+  rec.onend = () => {
+    if (!done) { busy = false; btn.textContent = '말하기'; btn.disabled = false; }
+  };
+  rec.start();
+}
+
+function accept(alts) {
+  const s = SENTENCES[idx];
+  const ms = Date.now() - t0;
+  const scored = alts.map(a => scoreOne(a, s));
+  const best = scored[0];
+  const amb = scored.length > 1 ? scored.slice(1).some(x => x.all !== best.all) : false;
+
+  results.push({
+    i: idx, course: s.course, hole: s.hole, par: s.par,
+    want: s.scores, got: best.got, ok: best.ok,
+    heard: alts[0] || '', alts, ms, ambiguous: amb
+  });
+
+  // 결과 카드
+  $('#verdict').textContent = best.all ? '전부 맞음' : `${best.ok.filter(x => !x).length}명 틀림`;
+  $('#verdict').className = 'tag ' + (best.all ? 'ok' : 'no');
+  $('#amb').textContent = amb ? '후보마다 결과가 다름' : '후보 일치';
+  $('#amb').className = 'tag ' + (amb ? 'no' : '');
+  $('#rows').innerHTML = s.scores.map((v, i) => {
+    const good = best.ok[i];
+    const g = best.got[i];
+    return `<div class="row"><span class="nm">${NAMES[i]}</span>
+      <span class="v">${v}</span>
+      <span class="v ${good ? 'good' : (g == null ? 'miss' : 'bad')}">${good ? '○' : (g == null ? '못 들음' : g)}</span></div>`;
+  }).join('');
+  $('#heard').textContent = '들은 말: ' + (alts[0] || '(없음)');
+  $('#resultCard').classList.remove('hide');
+  $('#resultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  busy = false;
+  const btn = $('#micBtn');
+  btn.disabled = false;
+  btn.textContent = '다음 문장';
+  btn.onclick = next;
+}
+
+function next() {
+  idx++;
+  const btn = $('#micBtn');
+  btn.onclick = listen;
+  if (idx >= SENTENCES.length) return finish();
+  render();
+}
+
+/* ===== 6. 결과 ===== */
+function finish() {
+  const n = results.length;
+  if (!n) { render(); return; }
+  const slotTotal = n * 4;
+  const slotOk = results.reduce((a, r) => a + r.ok.filter(Boolean).length, 0);
+  const sentOk = results.filter(r => r.ok.every(Boolean)).length;
+  const perName = NAMES.map((_, i) => results.filter(r => r.ok[i]).length);
+  const avgMs = Math.round(results.reduce((a, r) => a + r.ms, 0) / n);
+
+  $('#runCard').classList.add('hide');
+  $('#resultCard').classList.add('hide');
+  $('#sumCard').classList.remove('hide');
+  $('#sumMeta').textContent = `${n}문장 · 형식: ${mode === 'num' ? '숫자만' : '이름 포함'} · 조건: ${{room:'방 안',wind:'바람',field:'필드'}[cond]}`;
+  $('#sumBody').innerHTML = `
+    <table>
+      <tr><th>항목</th><th>결과</th></tr>
+      <tr><td>문장 통째로 맞음</td><td><b>${sentOk} / ${n}</b> (${Math.round(sentOk / n * 100)}%)</td></tr>
+      <tr><td>숫자 단위 정확도</td><td><b>${slotOk} / ${slotTotal}</b> (${Math.round(slotOk / slotTotal * 100)}%)</td></tr>
+      <tr><td>평균 응답 시간</td><td>${(avgMs / 1000).toFixed(1)}초</td></tr>
+      ${NAMES.map((nm, i) => `<tr><td>${nm}</td><td>${perName[i]} / ${n}</td></tr>`).join('')}
+    </table>
+    <p class="meta" style="margin-top:12px">틀린 문장</p>
+    <table>
+      <tr><th>홀</th><th>기대</th><th>들림</th></tr>
+      ${results.filter(r => !r.ok.every(Boolean)).map(r => `<tr><td>${r.course}${r.hole}</td><td>${r.want.join(' ')}</td><td>${r.got.map(g => g == null ? '-' : g).join(' ')}</td></tr>`).join('') || '<tr><td colspan="3">없음</td></tr>'}
+    </table>`;
+
+  // 저장
+  const run = { at: new Date().toISOString(), mode, cond, sentOk, n, slotOk, slotTotal, avgMs, results };
+  try {
+    const all = JSON.parse(localStorage.getItem('pc-test') || '[]');
+    all.push(run);
+    localStorage.setItem('pc-test', JSON.stringify(all));
+  } catch (_) {}
+
+  const btn = $('#micBtn');
+  btn.textContent = '결과 복사';
+  btn.onclick = copyResult;
+  $('#resetBtn').onclick = resetRun;
+}
+
+function copyResult() {
+  const txt = localStorage.getItem('pc-test') || '[]';
+  const el = $('#dump');
+  el.textContent = txt;
+  el.classList.remove('hide');
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).then(
+    () => alert('복사했습니다. 카톡으로 붙여넣어 보내세요.'),
+    () => alert('복사 실패 — 아래 내용을 길게 눌러 복사하세요.')
+  );
+}
+
+function resetRun() {
+  if (results.length && !confirm('기록을 지우고 처음부터 할까요?')) return;
+  results = []; idx = 0;
+  $('#sumCard').classList.add('hide');
+  $('#runCard').classList.remove('hide');
+  const btn = $('#micBtn');
+  btn.onclick = listen;
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
