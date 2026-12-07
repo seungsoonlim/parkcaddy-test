@@ -43,6 +43,11 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
 <h1>파크캐디 · 발음 테스트</h1>
 <p class="sub">36홀 문장을 소리내어 읽고, 몇 개 틀리는지 셉니다.</p>
 
+<div class="seg" id="lenSeg">
+  <button data-len="9" class="on">짧게 9문장</button>
+  <button data-len="18">반 18</button>
+  <button data-len="36">전체 36</button>
+</div>
 <div class="seg" id="modeSeg">
   <button data-mode="name" class="on">이름 포함</button>
   <button data-mode="num">숫자만</button>
@@ -107,6 +112,7 @@ const SENTENCES = (() => {
 /* ===== 2. 상태 ===== */
 let mode = 'name';          // name | num
 let cond = 'room';          // room | wind | field
+let total = 9;              // 9 | 18 | 36
 let idx = 0;
 let results = [];
 let t0 = 0;
@@ -123,7 +129,7 @@ function sentenceText(s) {
 function render() {
   const s = SENTENCES[idx];
   if (!s) return finish();
-  $('#meta').textContent = `${idx + 1} / 36 · ${s.course}코스 ${s.hole}번 홀 · 파 ${s.par}`;
+  $('#meta').textContent = `${idx + 1} / ${total} · ${s.course}코스 ${s.hole}번 홀 · 파 ${s.par}`;
   $('#say').textContent = sentenceText(s);
   $('#order').textContent = mode === 'num' ? '순서: 김 → 박 → 이 → 최' : '네 명을 이름과 함께 읽으세요';
   $('#micBtn').textContent = '말하기';
@@ -152,8 +158,17 @@ function setCond(c) {
   $('#sumCard').classList.add('hide');
   render();
 }
+
+function setLen(l) {
+  if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
+  total = Number(l); results = []; idx = 0;
+  document.querySelectorAll('#lenSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.len) === total));
+  $('#sumCard').classList.add('hide');
+  render();
+}
 document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 document.querySelectorAll('#condSeg button').forEach(b => b.onclick = () => setCond(b.dataset.cond));
+document.querySelectorAll('#lenSeg button').forEach(b => b.onclick = () => setLen(b.dataset.len));
 
 /* ===== 4. 숫자 읽기 ===== */
 // 긴 단어를 먼저 본다 (일곱 > 일, 넷 > 네)
@@ -289,7 +304,7 @@ function next() {
   idx++;
   const btn = $('#micBtn');
   btn.onclick = listen;
-  if (idx >= SENTENCES.length) return finish();
+  if (idx >= total) return finish();
   render();
 }
 
@@ -297,7 +312,7 @@ function next() {
 // 한 문장 끝날 때마다 저장 — 중간에 멈춰도 남는다
 function saveLive() {
   try {
-    localStorage.setItem('pc-test-live', JSON.stringify({ at: new Date().toISOString(), mode, cond, results }));
+    localStorage.setItem('pc-test-live', JSON.stringify({ at: new Date().toISOString(), mode, cond, total, results }));
   } catch (_) {}
 }
 
@@ -313,7 +328,7 @@ function finish() {
   $('#runCard').classList.add('hide');
   $('#resultCard').classList.add('hide');
   $('#sumCard').classList.remove('hide');
-  $('#sumMeta').textContent = `${n}문장 · 형식: ${mode === 'num' ? '숫자만' : '이름 포함'} · 조건: ${{room:'방 안',wind:'바람',field:'필드'}[cond]}`;
+  $('#sumMeta').textContent = `${n}문장 · 형식: ${mode === 'num' ? '숫자만' : '이름 포함'} · 조건: ${{room:'방 안',wind:'바람',field:'필드'}[cond]}${n <= 18 ? ' · 대략 판단용' : ''}`;
   $('#sumBody').innerHTML = `
     <table>
       <tr><th>항목</th><th>결과</th></tr>
@@ -369,11 +384,12 @@ function resetRun() {
 (function resume() {
   try {
     const live = JSON.parse(localStorage.getItem('pc-test-live') || 'null');
-    if (live && Array.isArray(live.results) && live.results.length && live.results.length < SENTENCES.length) {
-      mode = live.mode; cond = live.cond;
+    if (live && Array.isArray(live.results) && live.results.length && live.results.length < (live.total || 36)) {
+      mode = live.mode; cond = live.cond; total = live.total || 9;
       results = live.results; idx = live.results.length;
       document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
       document.querySelectorAll('#condSeg button').forEach(b => b.classList.toggle('on', b.dataset.cond === cond));
+      document.querySelectorAll('#lenSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.len) === total));
       $('#condHint').textContent = COND_HINT[cond];
     }
   } catch (_) {}
