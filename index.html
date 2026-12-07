@@ -52,6 +52,7 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
   <button data-cond="wind">바람</button>
   <button data-cond="field">필드</button>
 </div>
+<p class="sub" id="condHint" style="margin:2px 0 12px">조용한 실내에서 — 기준선으로 먼저</p>
 
 <div class="card" id="runCard">
   <p class="meta" id="meta"></p>
@@ -137,10 +138,17 @@ function setMode(m) {
   $('#sumCard').classList.add('hide');
   render();
 }
+const COND_HINT = {
+  room: '조용한 실내에서 — 기준선으로 먼저',
+  wind: '바람 부는 곳에서 — 선풍기로 흉내내도 됩니다',
+  field: '실제 필드에서, 장갑 낀 채'
+};
+
 function setCond(c) {
   if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
   cond = c; results = []; idx = 0;
   document.querySelectorAll('#condSeg button').forEach(b => b.classList.toggle('on', b.dataset.cond === c));
+  $('#condHint').textContent = COND_HINT[c];
   $('#sumCard').classList.add('hide');
   render();
 }
@@ -153,6 +161,8 @@ const NUM_TOKENS = ['일곱','여섯','다섯','아홉','여덟','하나','열',
 const NUM_VAL = {일곱:7,여섯:6,다섯:5,아홉:9,여덟:8,하나:1,열:10,둘:2,셋:3,넷:4,한:1,두:2,세:3,네:4,육:6,칠:7,팔:8,구:9,오:5,사:4,삼:3,이:2,일:1};
 
 function readNumberAt(s, i) {
+  if (s.startsWith('더블파', i)) return { v: -1, len: 3 };   // 파+2
+  if (s[i] === '파') return { v: 0, len: 1 };                 // 파
   const ch = s[i];
   if (ch >= '0' && ch <= '9') {
     // "10"이면 두 자리
@@ -164,14 +174,15 @@ function readNumberAt(s, i) {
 }
 
 // 들린 문장에서 (이름별) 숫자를 뽑는다
-function parse(heard) {
+function parse(heard, par = 4) {
   const s = heard.replace(/[^가-힣0-9]/g, '');      // 공백·쉼표 제거
   const out = { s, got: [null, null, null, null], extra: [] };
+  const fix = v => (v === 0 ? par : (v === -1 ? par + 2 : v));
   if (mode === 'num') {
     let i = 0, k = 0;
     while (i < s.length && k < 4) {
       const n = readNumberAt(s, i);
-      if (n) { out.got[k++] = n.v; i += n.len; } else i++;
+      if (n) { out.got[k++] = fix(n.v); i += n.len; } else i++;
     }
     return out;
   }
@@ -182,7 +193,7 @@ function parse(heard) {
     let j = p + NAMES[i].replace(/\s/g, '').length;
     while (j < s.length) {
       const n = readNumberAt(s, j);
-      if (n) { out.got[i] = n.v; return; }
+      if (n) { out.got[i] = fix(n.v); return; }
       const nextName = pos.find((q, q2) => q > j && q2 !== i);
       if (nextName !== undefined && j >= nextName) return;
       j++;
@@ -192,7 +203,7 @@ function parse(heard) {
 }
 
 function scoreOne(heard, s) {
-  const p = parse(heard);
+  const p = parse(heard, s.par);
   const ok = s.scores.map((v, i) => p.got[i] === v);
   return { p, ok, all: ok.every(Boolean), got: p.got };
 }
@@ -363,6 +374,7 @@ function resetRun() {
       results = live.results; idx = live.results.length;
       document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
       document.querySelectorAll('#condSeg button').forEach(b => b.classList.toggle('on', b.dataset.cond === cond));
+      $('#condHint').textContent = COND_HINT[cond];
     }
   } catch (_) {}
 })();
