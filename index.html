@@ -266,6 +266,7 @@ function accept(alts) {
   $('#resultCard').classList.remove('hide');
   $('#resultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
+  saveLive();
   busy = false;
   const btn = $('#micBtn');
   btn.disabled = false;
@@ -282,6 +283,13 @@ function next() {
 }
 
 /* ===== 6. 결과 ===== */
+// 한 문장 끝날 때마다 저장 — 중간에 멈춰도 남는다
+function saveLive() {
+  try {
+    localStorage.setItem('pc-test-live', JSON.stringify({ at: new Date().toISOString(), mode, cond, results }));
+  } catch (_) {}
+}
+
 function finish() {
   const n = results.length;
   if (!n) { render(); return; }
@@ -315,6 +323,7 @@ function finish() {
     const all = JSON.parse(localStorage.getItem('pc-test') || '[]');
     all.push(run);
     localStorage.setItem('pc-test', JSON.stringify(all));
+    localStorage.removeItem('pc-test-live');
   } catch (_) {}
 
   const btn = $('#micBtn');
@@ -337,12 +346,26 @@ function copyResult() {
 function resetRun() {
   if (results.length && !confirm('기록을 지우고 처음부터 할까요?')) return;
   results = []; idx = 0;
+  try { localStorage.removeItem('pc-test-live'); } catch (_) {}
   $('#sumCard').classList.add('hide');
   $('#runCard').classList.remove('hide');
   const btn = $('#micBtn');
   btn.onclick = listen;
   render();
 }
+
+// 중간에 멈췄으면 이어서
+(function resume() {
+  try {
+    const live = JSON.parse(localStorage.getItem('pc-test-live') || 'null');
+    if (live && Array.isArray(live.results) && live.results.length && live.results.length < SENTENCES.length) {
+      mode = live.mode; cond = live.cond;
+      results = live.results; idx = live.results.length;
+      document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      document.querySelectorAll('#condSeg button').forEach(b => b.classList.toggle('on', b.dataset.cond === cond));
+    }
+  } catch (_) {}
+})();
 
 render();
 </script>
