@@ -41,6 +41,10 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
 <body>
 
 <h1>파크캐디 · 발음 테스트</h1>
+<div id="inapp" class="hide" style="background:var(--warnbg);border:2px solid var(--warn);color:var(--warn);border-radius:12px;padding:12px;margin-bottom:10px;font-size:17px;font-weight:700;line-height:1.4">
+  지금은 카톡·네이버 <b>안 브라우저</b>입니다. 여기서 하면 결과가 저장되지 않아요.
+  <button onclick="openInChrome()" style="display:block;width:100%;margin-top:10px;height:52px;border:0;border-radius:10px;background:var(--warn);color:#fff;font-size:19px;font-weight:800">크롬으로 열기</button>
+</div>
 <p class="sub">36홀 문장을 소리내어 읽고, 몇 개 틀리는지 셉니다.</p>
 
 <div class="seg" id="lenSeg">
@@ -130,6 +134,20 @@ function logEvent(type, extra) {
   } catch (_) {}
 }
 window.onerror = function (m, src, line) { logEvent('js_error', { m: String(m), line }); };
+
+// 카톡·네이버 안 브라우저면 알려준다 (결과를 꺼낼 수 없음)
+function openInChrome() {
+  const url = location.href.split('#')[0];
+  location.href = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+}
+(function detectInApp() {
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK|NAVER\(inapp|FBAN|FBAV|Instagram|Line\//i.test(ua)) {
+    const el = document.getElementById('inapp');
+    if (el) el.classList.remove('hide');
+    logEvent('inapp', { ua: ua.slice(0, 60) });
+  }
+})();
 
 /* ===== 3. 화면 ===== */
 function sentenceText(s) {
