@@ -53,8 +53,8 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
   <button data-len="36">전체 36</button>
 </div>
 <div class="seg" id="modeSeg">
-  <button data-mode="name" class="on">이름 포함</button>
-  <button data-mode="num">숫자만</button>
+  <button data-mode="name">이름 포함</button>
+  <button data-mode="num" class="on">숫자만</button>
 </div>
 <div class="seg" id="condSeg">
   <button data-cond="room" class="on">방 안</button>
@@ -114,7 +114,7 @@ const SENTENCES = (() => {
 })();
 
 /* ===== 2. 상태 ===== */
-let mode = 'name';          // name | num
+let mode = 'num';           // num | name (숫자만이 정확도가 훨씬 높다 — 2026-12-09 실측)
 let cond = 'room';          // room | wind | field
 let total = 9;              // 9 | 18 | 36
 let idx = 0;
