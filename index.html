@@ -102,6 +102,8 @@ const NAMES = ['김 사장','박 사장','이 사장','최 사장'];
 // 홀마다 "말할 점수"를 파 기준으로 고정 (같은 조건끼리 비교하려고 일부러 고정)
 const OFFS = [[0,1,0,0],[1,0,0,1],[0,0,1,0],[1,1,0,0],[0,0,0,1],[0,1,1,0],[1,0,1,0],[0,0,0,0]];
 const KR = ['','하나','둘','셋','넷','다섯','여섯','일곱','여덟','아홉','열'];
+// 실제 현장은 "삼삼사삼이요"처럼 한자어로 말한다 (2026-12-09 관찰) → 화면도 한자어
+const SINO = ['','일','이','삼','사','오','육','칠','팔','구','십'];
 
 const SENTENCES = (() => {
   const out = [];
@@ -154,8 +156,8 @@ function openInChrome() {
 
 /* ===== 3. 화면 ===== */
 function sentenceText(s) {
-  if (mode === 'num') return s.scores.map(n => KR[n]).join(', ');
-  return s.scores.map((n, i) => `${NAMES[i]} ${KR[n]}`).join(', ');
+  if (mode === 'num') return s.scores.map(n => SINO[n]).join(', ');
+  return s.scores.map((n, i) => `${NAMES[i]} ${SINO[n]}`).join(', ');
 }
 
 function render() {
@@ -163,7 +165,7 @@ function render() {
   if (!s) return finish();
   $('#meta').textContent = `${idx + 1} / ${total} · ${s.course}코스 ${s.hole}번 홀 · 파 ${s.par}`;
   $('#say').textContent = sentenceText(s);
-  $('#order').textContent = mode === 'num' ? '순서: 김 → 박 → 이 → 최' : '네 명을 이름과 함께 읽으세요';
+  $('#order').textContent = mode === 'num' ? '순서: 김 → 박 → 이 → 최 · 셋·넷으로 읽어도 됩니다' : '네 명을 이름과 함께 읽으세요';
   $('#micBtn').textContent = '말하기';
   $('#micBtn').disabled = false;
   $('#resultCard').classList.add('hide');
@@ -222,7 +224,10 @@ function readNumberAt(s, i) {
 
 // 들린 문장에서 (이름별) 숫자를 뽑는다
 function parse(heard, par = 4) {
-  const s = heard.replace(/[^가-힣0-9]/g, '');      // 공백·쉼표 제거
+  let s = heard.replace(/[^가-힣0-9]/g, '');       // 공백·쉼표 제거
+  // 끝에 붙는 말버릇 제거 — "삼삼사삼이요"의 "이"를 2로 읽지 않게
+  s = s.replace(/(이요|예요|에요|이에요|입니다|임다|니다|이용)$/, '');
+  s = s.replace(/요$/, '');
   const out = { s, got: [null, null, null, null], extra: [] };
   const fix = v => (v === 0 ? par : (v === -1 ? par + 2 : v));
   if (mode === 'num') {
