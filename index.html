@@ -66,6 +66,17 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
 </div>
 <p class="sub" id="condHint" style="margin:2px 0 12px">조용한 실내에서 — 기준선으로 먼저</p>
 
+<div class="seg" id="optSeg">
+  <button data-opt="manual" class="on">버튼 눌러서</button>
+  <button data-opt="auto">자동 (버튼 없이)</button>
+</div>
+
+<div class="card hide" id="autoCard">
+  <p class="meta" id="autoMeta">대기 중</p>
+  <p id="autoLive" style="font-size:22px;font-weight:700;line-height:1.45;color:var(--gray)">—</p>
+  <p class="heard" id="autoNote" style="display:none"></p>
+</div>
+
 <div class="card" id="runCard">
   <p class="meta" id="meta"></p>
   <p class="say" id="say"></p>
@@ -168,6 +179,11 @@ function render() {
   $('#order').textContent = mode === 'num' ? '순서: 김 → 박 → 이 → 최 · 셋·넷으로 읽어도 됩니다' : '네 명을 이름과 함께 읽으세요';
   $('#micBtn').textContent = '말하기';
   $('#micBtn').disabled = false;
+  $('#micBtn').onclick = listen;
+  if (opt === 'auto') {
+    $('#micBtn').textContent = autoOn ? '그만' : '자동 시작';
+    $('#micBtn').onclick = autoOn ? autoStop : autoStart;
+  }
   $('#resultCard').classList.add('hide');
 }
 
@@ -203,6 +219,7 @@ function setLen(l) {
 document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 document.querySelectorAll('#condSeg button').forEach(b => b.onclick = () => setCond(b.dataset.cond));
 document.querySelectorAll('#lenSeg button').forEach(b => b.onclick = () => setLen(b.dataset.len));
+document.querySelectorAll('#optSeg button').forEach(b => b.onclick = () => setOpt(b.dataset.opt));
 
 /* ===== 4. 숫자 읽기 ===== */
 // 긴 단어를 먼저 본다 (일곱 > 일, 넷 > 네)
@@ -413,13 +430,112 @@ function copyResult() {
 
 function resetRun() {
   if (results.length && !confirm('기록을 지우고 처음부터 할까요?')) return;
+  if (autoOn) autoStop();
   results = []; idx = 0;
   try { localStorage.removeItem('pc-test-live'); } catch (_) {}
   $('#sumCard').classList.add('hide');
   $('#runCard').classList.remove('hide');
-  const btn = $('#micBtn');
-  btn.onclick = listen;
   render();
+}
+
+/* ===== 6-2. 자동 모드 (버튼 없이 — 필드용) ===== */
+let opt = 'manual';
+let autoOn = false;
+let autoRec = null;
+let wakeLock = null;
+let autoStats = { heard: 0, hit: 0, ok: 0, reject: 0 };
+
+function setOpt(o) {
+  if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
+  if (autoOn) autoStop();
+  opt = o; results = []; idx = 0;
+  document.querySelectorAll('#optSeg button').forEach(b => b.classList.toggle('on', b.dataset.opt === o));
+  $('#autoCard').classList.toggle('hide', o !== 'auto');
+  $('#sumCard').classList.add('hide');
+  render();
+}
+
+function autoPaint() {
+  $('#autoMeta').textContent =
+    `들린 구간 ${autoStats.heard} · 반응 ${autoStats.hit} · 정답 ${autoStats.ok} · 버림 ${autoStats.reject}`;
+}
+
+async function autoStart() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  autoOn = true;
+  $('#autoCard').classList.remove('hide');
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+  logEvent('auto_start', { idx: 0, mode, cond, total });
+  $('#micBtn').textContent = '그만';
+  $('#micBtn').onclick = autoStop;
+  $('#micBtn').disabled = false;
+  autoPaint();
+  loopAuto();
+}
+
+function autoStop() {
+  autoOn = false;
+  try { autoRec && autoRec.stop(); } catch (_) {}
+  autoRec = null;
+  try { wakeLock && wakeLock.release(); } catch (_) {}
+  wakeLock = null;
+  logEvent('auto_stop', autoStats);
+  $('#autoLive').textContent = '—';
+  $('#micBtn').textContent = '자동 시작';
+  $('#micBtn').onclick = autoStart;
+  if (results.length) finish();
+}
+
+function loopAuto() {
+  if (!autoOn) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new SR();
+  autoRec = rec;
+  rec.lang = 'ko-KR';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      const txt = ((r[0] && r[0].transcript) || '').trim();
+      if (!r.isFinal) { if (txt) $('#autoLive').textContent = txt; continue; }
+      $('#autoLive').textContent = txt;
+      handleAuto(txt);
+    }
+  };
+  rec.onerror = e => {
+    logEvent('auto_error', { code: e.error });
+    if (e.error === 'not-allowed') autoStop();
+  };
+  rec.onend = () => { if (autoOn) setTimeout(() => { if (autoOn) loopAuto(); }, 250); };
+  try { rec.start(); } catch (_) {}
+}
+
+function handleAuto(text) {
+  if (!text) return;
+  autoStats.heard++;
+  const s = SENTENCES[idx];
+  if (!s) { autoStop(); return; }
+  const p = parse(text, s.par);
+  const four = p.got.every(v => v !== null && v >= 1 && v <= 10);
+  const note = $('#autoNote');
+  if (!four) {
+    autoStats.reject++;
+    note.style.display = 'block';
+    note.textContent = '버렸음: ' + text;
+    autoPaint(); saveLive();
+    return;
+  }
+  autoStats.hit++;
+  accept([text]);
+  if (results.length && results[results.length - 1].ok.every(Boolean)) autoStats.ok++;
+  autoPaint();
+  $('#micBtn').textContent = '그만';
+  $('#micBtn').onclick = autoStop;
+  $('#micBtn').disabled = false;
+  setTimeout(() => { if (autoOn && idx < total) next(); }, 1500);
 }
 
 // 중간에 멈췄으면 이어서
