@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E6B3C">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>파크캐디 · 발음 테스트</title>
 <style>
 :root{--ink:#15231B;--paper:#F2F5EF;--card:#fff;--green:#1E6B3C;--gray:#5F675F;--line:#DCE1DA;--warn:#B85400;--warnbg:#FDEBD6;--okbg:#DCEBDD}
@@ -431,6 +434,11 @@ function resetRun() {
 })();
 
 render();
+
+// 홈 화면에 추가(설치) 요건
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>

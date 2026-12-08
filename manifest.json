@@ -1,0 +1,16 @@
+{
+  "name": "파크캐디 발음 테스트",
+  "short_name": "파크캐디",
+  "description": "36문장 발음/음성인식 측정 도구",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F5EF",
+  "theme_color": "#1E6B3C",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
