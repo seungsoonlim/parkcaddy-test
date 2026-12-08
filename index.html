@@ -234,12 +234,14 @@ function parse(heard, par = 4) {
   const pos = NAMES.map(nm => s.indexOf(nm.replace(/\s/g, '')));
   pos.forEach((p, i) => {
     if (p < 0) return;
-    let j = p + NAMES[i].replace(/\s/g, '').length;
-    while (j < s.length) {
+    const nameLen = NAMES[i].replace(/\s/g, '').length;
+    // 이 사람 구간의 끝 = 다음에 나오는 사람 이름의 시작
+    const nexts = pos.filter((q, q2) => q2 !== i && q > p);
+    const boundary = nexts.length ? Math.min(...nexts) : s.length;
+    let j = p + nameLen;
+    while (j < boundary) {                    // ⚠️ 경계 검사를 숫자보다 먼저
       const n = readNumberAt(s, j);
       if (n) { out.got[i] = fix(n.v); return; }
-      const nextName = pos.find((q, q2) => q > j && q2 !== i);
-      if (nextName !== undefined && j >= nextName) return;
       j++;
     }
   });
