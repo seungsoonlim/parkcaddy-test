@@ -120,6 +120,17 @@ let busy = false;
 
 const $ = s => document.querySelector(s);
 
+// 무슨 일이 있었는지 남긴다 (안 되면 여기 남는다)
+function logEvent(type, extra) {
+  try {
+    const k = 'pc-test-log';
+    const a = JSON.parse(localStorage.getItem(k) || '[]');
+    a.push(Object.assign({ t: new Date().toISOString(), type }, extra || {}));
+    localStorage.setItem(k, JSON.stringify(a.slice(-200)));
+  } catch (_) {}
+}
+window.onerror = function (m, src, line) { logEvent('js_error', { m: String(m), line }); };
+
 /* ===== 3. 화면 ===== */
 function sentenceText(s) {
   if (mode === 'num') return s.scores.map(n => KR[n]).join(', ');
@@ -227,7 +238,8 @@ function scoreOne(heard, s) {
 function listen() {
   if (busy) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  if (!SR) { logEvent('no_api'); alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  logEvent('mic_press', { idx, mode, cond, total });
   busy = true;
   const btn = $('#micBtn');
   btn.textContent = '듣는 중…';
@@ -252,6 +264,7 @@ function listen() {
     busy = false;
     btn.textContent = '말하기';
     btn.disabled = false;
+    logEvent('error', { code: e.error, msg: e.message || '' });
     const msg = e.error === 'not-allowed' ? '마이크 권한을 허용해주세요.'
       : e.error === 'no-speech' ? '소리가 안 들렸어요. 다시 눌러주세요.'
       : '오류: ' + e.error;
@@ -266,6 +279,7 @@ function listen() {
 function accept(alts) {
   const s = SENTENCES[idx];
   const ms = Date.now() - t0;
+  logEvent('result', { idx, heard: alts[0] || '', n: alts.length });
   const scored = alts.map(a => scoreOne(a, s));
   const best = scored[0];
   const amb = scored.length > 1 ? scored.slice(1).some(x => x.all !== best.all) : false;
@@ -382,6 +396,7 @@ function resetRun() {
 
 // 중간에 멈췄으면 이어서
 (function resume() {
+  logEvent('load', { mode, cond, total, ua: navigator.userAgent.slice(0, 40) });
   try {
     const live = JSON.parse(localStorage.getItem('pc-test-live') || 'null');
     if (live && Array.isArray(live.results) && live.results.length && live.results.length < (live.total || 36)) {
