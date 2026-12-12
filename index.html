@@ -249,9 +249,13 @@ function parse(heard, par = 4) {
   const fix = v => (v === 0 ? par : (v === -1 ? par + 2 : v));
   if (mode === 'num') {
     let i = 0, k = 0;
-    while (i < s.length && k < 4) {
+    while (i < s.length) {
       const n = readNumberAt(s, i);
-      if (n) { out.got[k++] = fix(n.v); i += n.len; } else i++;
+      if (n) {
+        if (k < 4) out.got[k++] = fix(n.v);
+        else out.extra.push(fix(n.v));   // 4개를 넘는 숫자는 버리지 말고 따로 모은다
+        i += n.len;
+      } else i++;
     }
     return out;
   }
@@ -521,10 +525,12 @@ function handleAuto(text) {
   const p = parse(text, s.par);
   const four = p.got.every(v => v !== null && v >= 1 && v <= 10);
   const note = $('#autoNote');
-  if (!four) {
+  if (!four || p.extra.length) {
     autoStats.reject++;
     note.style.display = 'block';
-    note.textContent = '버렸음: ' + text;
+    note.textContent = p.extra.length
+      ? `숫자가 ${4 + p.extra.length}개 들림 → 다시 말해주세요: ${text}`
+      : '버렸음: ' + text;
     autoPaint(); saveLive();
     return;
   }
