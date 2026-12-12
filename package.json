@@ -1,0 +1,8 @@
+﻿{
+    "name":  "parkcaddy",
+    "version":  "0.1.0",
+    "description":  "파크골프 점수 앱 - 발음 테스트",
+    "scripts":  {
+                    "test":  "node tools/test-parse.mjs"
+                }
+}
