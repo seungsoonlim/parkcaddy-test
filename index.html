@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -50,6 +50,42 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
 </div>
 <p class="sub">9문장(1코스)이면 판단됩니다.</p>
 <p style="margin:-4px 0 12px"><a href="data/test-audio/index.html" style="display:inline-block;font-size:15px;font-weight:700;color:var(--green);text-decoration:none;border:2px solid var(--green);border-radius:10px;padding:6px 12px">현장 클립 듣기 (78개) →</a></p>
+
+<div class="card" id="rosterCard" style="padding:0;overflow:hidden">
+  <button type="button" id="rosterToggle" aria-expanded="false" aria-controls="rosterBody" style="display:block;width:100%;min-height:56px;padding:14px 16px;background:none;border:0;font:inherit;font-size:18px;font-weight:800;color:var(--ink);text-align:left;cursor:pointer">
+    <span id="rosterSummary">참가자: 김 사장, 박 사장, 이 사장, 최 사장</span>
+    <span id="rosterToggleText" style="display:block;margin-top:4px;font-size:17px;font-weight:700;color:var(--green)">▼ 눌러서 이름 고치기</span>
+  </button>
+  <div id="rosterBody" class="hide" style="padding:4px 16px 16px;border-top:2px solid var(--line)">
+    <p class="meta" style="margin-top:10px">경기 전에 4명 이름을 적어요. 별칭은 쉼표로 나눠 적어요. 예: 김 사장, 김 사장님, 김</p>
+    <div style="margin-bottom:14px">
+      <label for="rosterName0" style="display:block;font-size:17px;font-weight:800;margin-bottom:6px">1번째 이름</label>
+      <input id="rosterName0" type="text" autocomplete="off" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+      <label for="rosterAlias0" style="display:block;font-size:17px;font-weight:700;color:var(--gray);margin:10px 0 6px">1번째 별칭 (부르는 말)</label>
+      <input id="rosterAlias0" type="text" autocomplete="off" placeholder="예: 김 사장, 김 사장님, 김" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+    </div>
+    <div style="margin-bottom:14px">
+      <label for="rosterName1" style="display:block;font-size:17px;font-weight:800;margin-bottom:6px">2번째 이름</label>
+      <input id="rosterName1" type="text" autocomplete="off" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+      <label for="rosterAlias1" style="display:block;font-size:17px;font-weight:700;color:var(--gray);margin:10px 0 6px">2번째 별칭 (부르는 말)</label>
+      <input id="rosterAlias1" type="text" autocomplete="off" placeholder="예: 박 사장, 박 사장님, 박" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+    </div>
+    <div style="margin-bottom:14px">
+      <label for="rosterName2" style="display:block;font-size:17px;font-weight:800;margin-bottom:6px">3번째 이름</label>
+      <input id="rosterName2" type="text" autocomplete="off" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+      <label for="rosterAlias2" style="display:block;font-size:17px;font-weight:700;color:var(--gray);margin:10px 0 6px">3번째 별칭 (부르는 말)</label>
+      <input id="rosterAlias2" type="text" autocomplete="off" placeholder="예: 이 사장, 이 사장님, 이" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+    </div>
+    <div style="margin-bottom:14px">
+      <label for="rosterName3" style="display:block;font-size:17px;font-weight:800;margin-bottom:6px">4번째 이름</label>
+      <input id="rosterName3" type="text" autocomplete="off" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+      <label for="rosterAlias3" style="display:block;font-size:17px;font-weight:700;color:var(--gray);margin:10px 0 6px">4번째 별칭 (부르는 말)</label>
+      <input id="rosterAlias3" type="text" autocomplete="off" placeholder="예: 최 사장, 최 사장님, 최" style="display:block;width:100%;height:52px;padding:10px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:12px">
+    </div>
+    <p id="rosterMsg" role="status" aria-live="polite" class="hide" style="margin-top:12px;padding:12px;border:2px solid var(--green);border-radius:12px;background:var(--okbg);color:var(--green);font-size:18px;font-weight:800;text-align:center;line-height:1.4">저장했어요.</p>
+    <button type="button" class="big" id="rosterSave" style="width:100%;margin-top:12px">저장하기</button>
+  </div>
+</div>
 
 <div class="seg" id="lenSeg">
   <button data-len="9" class="on">짧게 9문장</button>
@@ -111,6 +147,20 @@ const PAR = {
   D:[3,4,3,4,4,3,3,4,5]
 };
 const NAMES = ['김 사장','박 사장','이 사장','최 사장'];
+
+// 참가자 명단: 시합 전에 등록한다 (기본값은 테스트용 가짜 이름)
+let roster = (() => {
+  try {
+    const r = JSON.parse(localStorage.getItem('pc-roster') || 'null');
+    if (Array.isArray(r) && r.length === 4 && r.every(p => p && p.name)) return r;
+  } catch (_) {}
+  return NAMES.map(n => ({ name: n, aliases: [n] }));
+})();
+function saveRoster(r) {
+  roster = r;
+  try { localStorage.setItem('pc-roster', JSON.stringify(r)); } catch (_) {}
+}
+function rosterNames() { return roster.map(p => p.name); }
 // 홀마다 "말할 점수"를 파 기준으로 고정 (같은 조건끼리 비교하려고 일부러 고정)
 const OFFS = [[0,1,0,0],[1,0,0,1],[0,0,1,0],[1,1,0,0],[0,0,0,1],[0,1,1,0],[1,0,1,0],[0,0,0,0]];
 const KR = ['','하나','둘','셋','넷','다섯','여섯','일곱','여덟','아홉','열'];
@@ -169,7 +219,7 @@ function openInChrome() {
 /* ===== 3. 화면 ===== */
 function sentenceText(s) {
   if (mode === 'num') return s.scores.map(n => SINO[n]).join(', ');
-  return s.scores.map((n, i) => `${NAMES[i]} ${SINO[n]}`).join(', ');
+  return s.scores.map((n, i) => `${rosterNames()[i]} ${SINO[n]}`).join(', ');
 }
 
 function render() {
@@ -177,7 +227,7 @@ function render() {
   if (!s) return finish();
   $('#meta').textContent = `${idx + 1} / ${total} · ${s.course}코스 ${s.hole}번 홀 · 파 ${s.par}`;
   $('#say').textContent = sentenceText(s);
-  $('#order').textContent = mode === 'num' ? '순서: 김 → 박 → 이 → 최 · 셋·넷으로 읽어도 됩니다' : '네 명을 이름과 함께 읽으세요';
+  $('#order').textContent = mode === 'num' ? '순서: ' + rosterNames().map(n => n.split(' ')[0]).join(' → ') + ' · 셋·넷으로 읽어도 됩니다' : '네 명을 이름과 함께 읽으세요';
   $('#micBtn').textContent = '말하기';
   $('#micBtn').disabled = false;
   $('#micBtn').onclick = listen;
@@ -227,6 +277,48 @@ document.querySelectorAll('#optSeg button').forEach(b => b.onclick = () => setOp
 const NUM_TOKENS = ['일곱','여섯','다섯','아홉','여덟','하나','열','둘','셋','넷','한','두','세','네','육','칠','팔','구','오','사','삼','이','일'];
 const NUM_VAL = {일곱:7,여섯:6,다섯:5,아홉:9,여덟:8,하나:1,열:10,둘:2,셋:3,넷:4,한:1,두:2,세:3,네:4,육:6,칠:7,팔:8,구:9,오:5,사:4,삼:3,이:2,일:1};
 
+// ---- 이름 소리 매칭 (한글을 자모로 쪼개서 비교) ----
+const HANGUL = (() => {
+  const L = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const V = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  const T = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+  return ch => {
+    const c = ch.charCodeAt(0) - 0xAC00;
+    if (c < 0 || c > 11171) return [ch];
+    return [L[Math.floor(c / 588)], V[Math.floor((c % 588) / 28)], T[c % 28]].filter(x => x !== ' ');
+  };
+})();
+const jamo = s => [...s].flatMap(HANGUL);
+
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return d[a.length][b.length];
+}
+
+// 등록된 이름/별칭이 문장 어디에 나오는지 (정확하면 0, 비슷한 소리면 조금 큼)
+function findNames(s) {
+  const hits = [];
+  roster.forEach((p, i) => {
+    let best = null;
+    for (const a of [p.name, ...(p.aliases || [])]) {
+      const an = a.replace(/[^가-힣0-9]/g, '');
+      if (!an) continue;
+      for (let pos = 0; pos + an.length <= s.length; pos++) {
+        const score = editDistance(jamo(s.slice(pos, pos + an.length)), jamo(an)) / jamo(an).length;
+        if (!best || score < best.score - 1e-9 || (Math.abs(score - best.score) < 1e-9 && pos < best.pos)) {
+          best = { pos, len: an.length, score };
+        }
+      }
+    }
+    if (best && best.score <= 0.34) hits.push({ i, ...best });   // 너무 다르면 고르지 않는다
+  });
+  return hits.sort((a, b) => a.pos - b.pos);
+}
+
 function readNumberAt(s, i) {
   if (s.startsWith('더블파', i)) return { v: -1, len: 3 };   // 파+2
   if (s[i] === '파') return { v: 0, len: 1 };                 // 파
@@ -260,20 +352,20 @@ function parse(heard, par = 4) {
     }
     return out;
   }
-  // 이름 포함: 이름 위치를 찾고 그 뒤 첫 숫자
-  const pos = NAMES.map(nm => s.indexOf(nm.replace(/\s/g, '')));
-  pos.forEach((p, i) => {
-    if (p < 0) return;
-    const nameLen = NAMES[i].replace(/\s/g, '').length;
-    // 이 사람 구간의 끝 = 다음에 나오는 사람 이름의 시작
-    const nexts = pos.filter((q, q2) => q2 !== i && q > p);
-    const boundary = nexts.length ? Math.min(...nexts) : s.length;
-    let j = p + nameLen;
-    while (j < boundary) {                    // ⚠️ 경계 검사를 숫자보다 먼저
+  // 이름 포함: 등록된 이름/별칭을 (비슷한 소리까지) 찾고, 이름 사이 구간의 숫자를 읽는다
+  const hits = findNames(s);
+  hits.forEach((h, k) => {
+    const boundary = Math.max(h.pos + h.len, k + 1 < hits.length ? hits[k + 1].pos : s.length);
+    let j = h.pos + h.len, first = null;
+    while (j < boundary) {
       const n = readNumberAt(s, j);
-      if (n) { out.got[i] = fix(n.v); return; }
-      j++;
+      if (n) {
+        if (first === null) first = fix(n.v);
+        else out.extra.push(fix(n.v));
+        j += n.len;
+      } else j++;
     }
+    if (first !== null && out.got[h.i] === null) out.got[h.i] = first;
   });
   return out;
 }
@@ -348,7 +440,7 @@ function accept(alts) {
   $('#rows').innerHTML = s.scores.map((v, i) => {
     const good = best.ok[i];
     const g = best.got[i];
-    return `<div class="row"><span class="nm">${NAMES[i]}</span>
+    return `<div class="row"><span class="nm">${rosterNames()[i]}</span>
       <span class="v">${v}</span>
       <span class="v ${good ? 'good' : (g == null ? 'miss' : 'bad')}">${good ? '○' : (g == null ? '못 들음' : g)}</span></div>`;
   }).join('');
@@ -386,7 +478,7 @@ function finish() {
   const slotTotal = n * 4;
   const slotOk = results.reduce((a, r) => a + r.ok.filter(Boolean).length, 0);
   const sentOk = results.filter(r => r.ok.every(Boolean)).length;
-  const perName = NAMES.map((_, i) => results.filter(r => r.ok[i]).length);
+  const perName = rosterNames().map((_, i) => results.filter(r => r.ok[i]).length);
   const avgMs = Math.round(results.reduce((a, r) => a + r.ms, 0) / n);
 
   $('#runCard').classList.add('hide');
@@ -399,7 +491,7 @@ function finish() {
       <tr><td>문장 통째로 맞음</td><td><b>${sentOk} / ${n}</b> (${Math.round(sentOk / n * 100)}%)</td></tr>
       <tr><td>숫자 단위 정확도</td><td><b>${slotOk} / ${slotTotal}</b> (${Math.round(slotOk / slotTotal * 100)}%)</td></tr>
       <tr><td>평균 응답 시간</td><td>${(avgMs / 1000).toFixed(1)}초</td></tr>
-      ${NAMES.map((nm, i) => `<tr><td>${nm}</td><td>${perName[i]} / ${n}</td></tr>`).join('')}
+      ${rosterNames().map((nm, i) => `<tr><td>${nm}</td><td>${perName[i]} / ${n}</td></tr>`).join('')}
     </table>
     <p class="meta" style="margin-top:12px">틀린 문장</p>
     <table>
@@ -567,6 +659,64 @@ render();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+</script>
+<script>
+(function () {
+  const toggle = document.getElementById('rosterToggle');
+  const body = document.getElementById('rosterBody');
+  const msg = document.getElementById('rosterMsg');
+  const summary = document.getElementById('rosterSummary');
+  const toggleText = document.getElementById('rosterToggleText');
+  let msgTimer = null;
+  if (!toggle || !body || !msg) return;
+  function paintSummary() {
+    summary.textContent = '참가자: ' + rosterNames().join(', ');
+  }
+  function fill() {
+    roster.forEach((p, i) => {
+      const n = document.getElementById('rosterName' + i);
+      const a = document.getElementById('rosterAlias' + i);
+      if (n) n.value = p.name || '';
+      if (a) a.value = (p.aliases || []).join(', ');
+    });
+    paintSummary();
+  }
+  function showMsg(text, ok) {
+    msg.textContent = text;
+    msg.classList.remove('hide');
+    msg.style.background = ok ? 'var(--okbg)' : 'var(--warnbg)';
+    msg.style.color = ok ? 'var(--green)' : 'var(--warn)';
+    msg.style.borderColor = ok ? 'var(--green)' : 'var(--warn)';
+    if (msgTimer) clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => msg.classList.add('hide'), 2000);
+  }
+  toggle.addEventListener('click', () => {
+    const expanded = body.classList.toggle('hide') === false;
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    toggleText.textContent = expanded ? '▲ 눌러서 접기' : '▼ 눌러서 이름 고치기';
+  });
+  document.getElementById('rosterSave').addEventListener('click', () => {
+    const next = [];
+    for (let i = 0; i < 4; i++) {
+      const nameEl = document.getElementById('rosterName' + i);
+      const aliasEl = document.getElementById('rosterAlias' + i);
+      const name = nameEl.value.trim();
+      let aliases = aliasEl.value.split(',').map(s => s.trim()).filter(Boolean);
+      if (!name) {
+        showMsg((i + 1) + '번째 이름이 비었어요. 이름을 넣어주세요.', false);
+        nameEl.focus();
+        return;
+      }
+      if (!aliases.length) aliases = [name];
+      next.push({ name, aliases });
+    }
+    saveRoster(next);
+    paintSummary();
+    render();
+    showMsg('저장했어요.', true);
+  });
+  fill();
+})();
 </script>
 </body>
 </html>
