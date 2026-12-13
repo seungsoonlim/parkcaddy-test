@@ -108,6 +108,10 @@ function changed() { return rows.filter(i => i.value !== i.dataset.orig).length;
 function json() { return JSON.stringify(collect(), null, 1); }
 document.getElementById('save').onclick = () => {
   localStorage.setItem(KEY, JSON.stringify(collect()));
+  const b = document.getElementById('save');
+  b.textContent = '저장됨 ✓';
+  b.style.background = '#1b5e20';
+  setTimeout(() => { b.textContent = '저장'; b.style.background = ''; }, 1500);
   document.getElementById('stat').textContent = `${changed()}/${rows.length}개 수정됨 · 저장 완료`;
 };
 document.getElementById('copy').onclick = async () => {
