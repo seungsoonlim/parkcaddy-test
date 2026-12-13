@@ -1,6 +1,11 @@
 <!doctype html><meta charset="utf-8"><title>파크캐디 현장 테스트 클립</title>
-<style>body{font-family:sans-serif;max-width:640px;margin:auto;padding:16px}
-.clip{border-bottom:1px solid #ddd;padding:10px 0} audio{width:100%} .meta{color:#888;font-size:12px}</style>
+<style>body{font-family:sans-serif;max-width:640px;margin:auto;padding:16px;padding-bottom:96px}
+.clip{border-bottom:1px solid #ddd;padding:10px 0} audio{width:100%} .meta{color:#888;font-size:12px}
+input.cap{display:block;width:100%;margin:6px 0 0;padding:8px 10px;font:inherit;border:2px solid #ccc;border-radius:8px}
+#bar{position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:auto;display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:2px solid #ddd}
+#bar button{flex:1;height:52px;font-size:17px;font-weight:700;border-radius:10px;border:2px solid #2e7d32;background:#2e7d32;color:#fff}
+#bar button.ghost{background:#fff;color:#2e7d32}
+#stat{font-size:13px;color:#888;align-self:center}</style>
 <h1>현장 테스트 클립 78개</h1>
 <p><a href="../../" style="font-weight:700">← 앱으로 돌아가기</a></p>
 <p>실제 어르신들 점수 멘트만 잘라 냈어. 폰의 앱을 켜고 하나씩 재생하면 돼.</p>
@@ -82,3 +87,38 @@
 <div class="clip"><audio controls preload="none" src="clip_089_47m19s.wav"></audio><div class="meta">2839.0s</div><div>3차! 나이스!</div></div>
 <div class="clip"><audio controls preload="none" src="clip_090_47m26s.wav"></audio><div class="meta">2847.0s</div><div>나이스 옥타! 타타!</div></div>
 <div class="clip"><audio controls preload="none" src="clip_091_47m33s.wav"></audio><div class="meta">2853.5s</div><div>다파</div></div>
+<div id="bar"><button id="save">저장</button><button id="copy" class="ghost">복사</button><button id="dl" class="ghost">내려받기</button><span id="stat"></span></div>
+<script>
+const KEY = 'pc-clip-captions';
+const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+const rows = [];
+for (const clip of document.querySelectorAll('.clip')) {
+  const file = clip.querySelector('audio').getAttribute('src');
+  const capDiv = clip.querySelector('.meta').nextElementSibling;
+  const inp = document.createElement('input');
+  inp.className = 'cap';
+  inp.dataset.file = file;
+  inp.dataset.orig = capDiv.textContent;
+  inp.value = saved[file] ?? capDiv.textContent;
+  capDiv.after(inp);
+  rows.push(inp);
+}
+function collect() { const o = {}; for (const i of rows) o[i.dataset.file] = i.value; return o; }
+function changed() { return rows.filter(i => i.value !== i.dataset.orig).length; }
+function json() { return JSON.stringify(collect(), null, 1); }
+document.getElementById('save').onclick = () => {
+  localStorage.setItem(KEY, JSON.stringify(collect()));
+  document.getElementById('stat').textContent = `${changed()}/${rows.length}개 수정됨 · 저장 완료`;
+};
+document.getElementById('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(json()); document.getElementById('stat').textContent = '복사됨'; }
+  catch (_) { document.getElementById('stat').textContent = '복사 실패'; }
+};
+document.getElementById('dl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([json()], { type: 'application/json' }));
+  a.download = 'captions.json';
+  a.click();
+};
+document.getElementById('stat').textContent = Object.keys(saved).length ? '이전 저장값 불러옴' : '';
+</script>
