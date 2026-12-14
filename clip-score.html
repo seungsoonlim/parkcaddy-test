@@ -32,13 +32,20 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}
 th:first-child,td:first-child{text-align:left}
 .hide{display:none}
+.seg{display:flex;background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:10px}
+.seg button{flex:1;padding:12px 4px;font:inherit;font-size:17px;font-weight:700;color:var(--gray);background:none;border:0}
+.seg button.on{background:var(--green);color:#fff}
 .warnbox{background:var(--warnbg);border:2px solid var(--warn);color:var(--warn);border-radius:12px;padding:10px;margin-bottom:10px;font-size:16px;font-weight:700;line-height:1.4}
 </style>
 </head>
 <body>
 
 <h1>파크캐디 · 클립 재인식 채점</h1>
-<p class="sub">PC에서 클립을 틀고, 폰에서 <b>듣기 → 끝</b>. 정답 자막과 비교해 채점해요.</p>
+<p class="sub">정답 자막과 비교해 채점해요. <b>자동 재생</b>이면 폰이 클립을 직접 틀고 들어요 (볼륨을 키우세요).</p>
+<div class="seg" id="srcSeg">
+  <button data-src="auto" class="on">자동 재생</button>
+  <button data-src="pc">PC에서 재생</button>
+</div>
 <div id="inapp" class="warnbox hide">지금은 카톡·네이버 안 브라우저입니다. 결과가 저장되지 않을 수 있어요. 크롬으로 열어주세요.</div>
 
 <p class="meta" id="progress"></p>
@@ -82,6 +89,11 @@ let clips = [];      // [{file, caption}]
 let results = [];    // [{file, caption, heard, sim, num, ms, at}]
 let cur = 0;
 let rec = null, listening = false, finals = [], startedAt = 0, session = 0;
+let source = 'auto';     // 'auto' = 폰이 직접 재생 | 'pc' = PC 스피커 소리를 듣기만
+let autoOn = false;
+let audio = null;
+let wakeLock = null;
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ===== 채점 ===== */
 function normalize(s) { return (s || '').toLowerCase().replace(/[^가-힣0-9]/g, ''); }
@@ -179,11 +191,12 @@ function paint() {
     $('#numDetail').textContent = `숫자: 기대 [${cn.join(' ')}] · 들림 [${hn.join(' ')}]`;
   }
   $('#live').textContent = '';
-  $('#prevBtn').disabled = cur === 0;
-  $('#nextBtn').disabled = cur >= clips.length - 1;
+  $('#prevBtn').disabled = cur === 0 || autoOn || listening;
+  $('#nextBtn').disabled = cur >= clips.length - 1 || autoOn || listening;
   $('#sumCard').classList.add('hide');
-  $('#micBtn').textContent = '듣기';
-  $('#micBtn').className = 'big';
+  const mb = $('#micBtn');
+  mb.textContent = autoOn ? '멈추기' : (source === 'auto' ? '자동 시작' : '듣기');
+  mb.className = 'big' + ((autoOn || listening) ? ' rec' : '');
 }
 
 /* ===== 인식 ===== */
@@ -222,7 +235,7 @@ function startListen() {
   finals = [];
   startedAt = Date.now();
   session++;
-  $('#micBtn').textContent = '끝';
+  $('#micBtn').textContent = autoOn ? '멈추기' : '끝';
   $('#micBtn').className = 'big rec';
   $('#live').textContent = '듣는 중…';
   startRec(session);
@@ -234,8 +247,8 @@ function stopListen() {
   session++;
   try { rec && rec.stop(); } catch (_) {}
   rec = null;
-  $('#micBtn').textContent = '듣기';
-  $('#micBtn').className = 'big';
+  $('#micBtn').textContent = autoOn ? '멈추기' : '듣기';
+  $('#micBtn').className = 'big' + (autoOn ? ' rec' : '');
   setTimeout(finishClip, 350);
 }
 
@@ -254,6 +267,51 @@ function finishClip() {
     at: new Date().toISOString()
   });
   paint();
+}
+
+/* ===== 자동 모드: 폰이 클립을 틀고 → 듣고 → 채점 → 다음 ===== */
+async function autoStart() {
+  if (!clips.length) return;
+  autoOn = true;
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+  paint();
+  runClip();
+}
+
+function autoStop() {
+  if (!autoOn) return;
+  autoOn = false;
+  try { audio && audio.pause(); } catch (_) {}
+  stopListen();
+  try { wakeLock && wakeLock.release(); } catch (_) {}
+  wakeLock = null;
+  paint();
+}
+
+async function runClip() {
+  if (!autoOn) return;
+  const c = clips[cur];
+  if (!c) { autoStop(); return; }
+  if (!audio) audio = new Audio();
+  audio.src = 'data/test-audio/' + c.file;
+  audio.volume = 1;
+  startListen();
+  await wait(600);
+  try { await audio.play(); } catch (_) {
+    $('#live').textContent = '재생이 막혔어요 — 화면을 한 번 눌러주세요';
+    autoStop();
+    return;
+  }
+  audio.onended = async () => {
+    if (!autoOn) return;
+    await wait(1500);          // 마지막 말이 인식될 시간
+    if (!autoOn) return;
+    stopListen();              // 채점은 stopListen이 예약한다
+    await wait(1200);
+    if (!autoOn) return;
+    if (cur < clips.length - 1) { cur++; paint(); await wait(600); runClip(); }
+    else { autoStop(); showSummary(); }
+  };
 }
 
 /* ===== 요약·꺼내기 ===== */
@@ -292,14 +350,25 @@ function downloadResult() {
 }
 
 /* ===== 버튼 ===== */
-$('#micBtn').onclick = () => (listening ? stopListen() : startListen());
-$('#prevBtn').onclick = () => { if (listening) return; if (cur > 0) { cur--; paint(); } };
-$('#nextBtn').onclick = () => { if (listening) return; if (cur < clips.length - 1) { cur++; paint(); } };
-$('#sumBtn').onclick = () => { if (!listening) showSummary(); };
-$('#copyBtn').onclick = () => { if (!listening) copyResult(); };
-$('#dlBtn').onclick = () => { if (!listening) downloadResult(); };
+const busyNow = () => listening || autoOn;
+$('#micBtn').onclick = () => {
+  if (autoOn) { autoStop(); return; }
+  if (listening) { stopListen(); return; }
+  if (source === 'auto') autoStart(); else startListen();
+};
+document.querySelectorAll('#srcSeg button').forEach(b => b.onclick = () => {
+  if (busyNow()) return;
+  source = b.dataset.src;
+  document.querySelectorAll('#srcSeg button').forEach(x => x.classList.toggle('on', x === b));
+  paint();
+});
+$('#prevBtn').onclick = () => { if (busyNow()) return; if (cur > 0) { cur--; paint(); } };
+$('#nextBtn').onclick = () => { if (busyNow()) return; if (cur < clips.length - 1) { cur++; paint(); } };
+$('#sumBtn').onclick = () => { if (!busyNow()) showSummary(); };
+$('#copyBtn').onclick = () => { if (!busyNow()) copyResult(); };
+$('#dlBtn').onclick = () => { if (!busyNow()) downloadResult(); };
 $('#resetBtn').onclick = () => {
-  if (listening) return;
+  if (busyNow()) return;
   if (!confirm('채점 기록을 지우고 처음부터 할까요?')) return;
   results = []; save(); cur = 0; paint();
 };
