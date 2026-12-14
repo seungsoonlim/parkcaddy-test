@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E6B3C">
+<title>파크캐디 · 클립 재인식 채점</title>
+<style>
+:root{--ink:#15231B;--paper:#F2F5EF;--card:#fff;--green:#1E6B3C;--gray:#5F675F;--line:#DCE1DA;--warn:#B85400;--warnbg:#FDEBD6;--okbg:#DCEBDD;--bad:#A3271A;--badbg:#F9DCD7}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:var(--paper);color:var(--ink);max-width:520px;margin:0 auto;padding:12px 12px 130px}
+h1{font-size:22px;font-weight:800;margin:4px 0 4px}
+.sub{font-size:16px;color:var(--gray);margin-bottom:12px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.meta{font-size:16px;color:var(--gray);margin-bottom:6px}
+.say{font-size:24px;font-weight:800;line-height:1.45;word-break:keep-all}
+.heard{font-size:18px;line-height:1.5;margin-top:10px;padding-top:10px;border-top:2px solid var(--line);word-break:keep-all}
+.live{font-size:18px;color:var(--gray);min-height:26px;margin-top:8px;word-break:keep-all}
+.tag{display:inline-block;font-size:15px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--line);color:var(--gray)}
+.tag.ok{background:var(--okbg);color:var(--green)}
+.tag.mid{background:var(--warnbg);color:var(--warn)}
+.tag.no{background:var(--badbg);color:var(--bad)}
+.rowBtn{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.small{height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;font-weight:700}
+.small:active{background:var(--line)}
+.btns{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:2px solid var(--line);display:flex;gap:10px;max-width:520px;margin:0 auto}
+.big{flex:1;height:64px;border-radius:14px;border:0;background:var(--green);color:#fff;font-size:22px;font-weight:800}
+.big.ghost{background:var(--card);color:var(--gray);border:2px solid var(--line)}
+.big.rec{background:var(--warn)}
+.big:disabled{opacity:.45}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}
+th:first-child,td:first-child{text-align:left}
+.hide{display:none}
+.warnbox{background:var(--warnbg);border:2px solid var(--warn);color:var(--warn);border-radius:12px;padding:10px;margin-bottom:10px;font-size:16px;font-weight:700;line-height:1.4}
+</style>
+</head>
+<body>
+
+<h1>파크캐디 · 클립 재인식 채점</h1>
+<p class="sub">PC에서 클립을 틀고, 폰에서 <b>듣기 → 끝</b>. 정답 자막과 비교해 채점해요.</p>
+<div id="inapp" class="warnbox hide">지금은 카톡·네이버 안 브라우저입니다. 결과가 저장되지 않을 수 있어요. 크롬으로 열어주세요.</div>
+
+<p class="meta" id="progress"></p>
+
+<div class="card" id="clipCard">
+  <p class="meta" id="fileName"></p>
+  <p class="say" id="caption"></p>
+  <p class="live" id="live"></p>
+  <div class="hide" id="heardBox">
+    <p style="margin-top:10px"><span class="tag" id="badge"></span> <span class="tag" id="simTag"></span> <span class="tag" id="numTag"></span></p>
+    <p class="heard" id="heardText"></p>
+    <p class="meta" id="numDetail" style="margin-top:6px"></p>
+  </div>
+  <div class="rowBtn">
+    <button class="small" id="copyBtn">결과 복사</button>
+    <button class="small" id="dlBtn">내려받기</button>
+    <button class="small" id="sumBtn">요약</button>
+    <button class="small" id="resetBtn">처음부터</button>
+  </div>
+</div>
+
+<div class="card hide" id="sumCard">
+  <p class="meta" id="sumMeta"></p>
+  <div id="sumBody"></div>
+</div>
+
+<div class="btns">
+  <button class="big ghost" id="prevBtn">이전</button>
+  <button class="big" id="micBtn">듣기</button>
+  <button class="big ghost" id="nextBtn">다음</button>
+</div>
+
+<script>
+const SAVE_KEY = 'pc-clip';
+const NUM_TOKENS = ['일곱','여섯','다섯','아홉','여덟','하나','열','둘','셋','넷','한','두','세','네','육','칠','팔','구','오','사','삼','이','일'];
+const NUM_VAL = {'일곱':7,'여섯':6,'다섯':5,'아홉':9,'여덟':8,'하나':1,'열':10,'둘':2,'셋':3,'넷':4,'한':1,'두':2,'세':3,'네':4,'육':6,'칠':7,'팔':8,'구':9,'오':5,'사':4,'삼':3,'이':2,'일':1};
+
+const $ = s => document.querySelector(s);
+
+let clips = [];      // [{file, caption}]
+let results = [];    // [{file, caption, heard, sim, num, ms, at}]
+let cur = 0;
+let rec = null, listening = false, finals = [], startedAt = 0, session = 0;
+
+/* ===== 채점 ===== */
+function normalize(s) { return (s || '').toLowerCase().replace(/[^가-힣0-9]/g, ''); }
+
+function lev(a, b) {
+  const m = a.length, n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+function similarity(heard, caption) {
+  const a = normalize(heard), b = normalize(caption);
+  const L = Math.max(a.length, b.length, 1);
+  return Math.max(0, Math.round(100 * (1 - lev(a, b) / L)));
+}
+
+function numbers(s) {
+  const t = normalize(s);
+  const out = [];
+  let i = 0;
+  while (i < t.length) {
+    const ch = t[i];
+    if (ch >= '0' && ch <= '9') { out.push(Number(ch)); i++; continue; }
+    let hit = false;
+    for (const tok of NUM_TOKENS) {
+      if (t.startsWith(tok, i)) {
+        // 점수는 "N타" 형태만 센다 — "네", "이병두" 같은 조사·이름 글자를 숫자로 먹지 않게
+        if (t[i + tok.length] === '타') out.push(NUM_VAL[tok]);
+        i += tok.length;
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) i++;
+  }
+  return out;
+}
+
+function numScore(captionNums, heardNums) {
+  if (!captionNums.length) return null;
+  const pool = {};
+  heardNums.forEach(v => { pool[v] = (pool[v] || 0) + 1; });
+  let hit = 0;
+  for (const v of captionNums) { if (pool[v]) { hit++; pool[v]--; } }
+  return hit / captionNums.length;
+}
+
+function badge(sim) {
+  if (sim >= 80) return { label: '좋음', cls: 'ok' };
+  if (sim >= 50) return { label: '보통', cls: 'mid' };
+  return { label: '나쁨', cls: 'no' };
+}
+
+/* ===== 저장 ===== */
+function load() {
+  try { const a = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]'); if (Array.isArray(a)) return a; } catch (_) {}
+  return [];
+}
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(results)); } catch (_) {} }
+function getResult(file) { return results.find(r => r.file === file) || null; }
+function putResult(r) {
+  const i = results.findIndex(x => x.file === r.file);
+  if (i >= 0) results[i] = r; else results.push(r);
+  save();
+}
+function firstUnsaved() {
+  const i = clips.findIndex(c => !getResult(c.file));
+  return i < 0 ? clips.length - 1 : i;
+}
+
+/* ===== 화면 ===== */
+function paint() {
+  const c = clips[cur];
+  if (!c) return;
+  $('#progress').textContent = `${cur + 1} / ${clips.length} · 완료 ${results.length}`;
+  $('#fileName').textContent = c.file;
+  $('#caption').textContent = c.caption;
+  const r = getResult(c.file);
+  $('#heardBox').classList.toggle('hide', !r);
+  if (r) {
+    const b = badge(r.sim);
+    $('#badge').textContent = b.label;
+    $('#badge').className = 'tag ' + b.cls;
+    $('#simTag').textContent = '유사도 ' + r.sim + '%';
+    $('#numTag').textContent = r.num == null ? '숫자 없음' : '숫자 ' + Math.round(r.num * 100) + '%';
+    $('#heardText').textContent = '들은 말: ' + (r.heard || '(없음)');
+    const cn = numbers(r.caption), hn = numbers(r.heard);
+    $('#numDetail').textContent = `숫자: 기대 [${cn.join(' ')}] · 들림 [${hn.join(' ')}]`;
+  }
+  $('#live').textContent = '';
+  $('#prevBtn').disabled = cur === 0;
+  $('#nextBtn').disabled = cur >= clips.length - 1;
+  $('#sumCard').classList.add('hide');
+  $('#micBtn').textContent = '듣기';
+  $('#micBtn').className = 'big';
+}
+
+/* ===== 인식 ===== */
+function startRec(id) {
+  if (!listening || id !== session) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  rec = new SR();
+  rec.lang = 'ko-KR';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = ((e.results[i][0] && e.results[i][0].transcript) || '').trim();
+      if (e.results[i].isFinal) finals.push(t);
+      else interim += t;
+    }
+    const txt = (finals.join(' ') + ' ' + interim).trim();
+    $('#live').textContent = txt || '듣는 중…';
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed') { alert('마이크 권한을 허용해주세요.'); stopListen(); }
+  };
+  rec.onend = () => {
+    if (!listening || id !== session) return;
+    setTimeout(() => startRec(id), 250);
+  };
+  try { rec.start(); } catch (_) {}
+}
+
+function startListen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  listening = true;
+  finals = [];
+  startedAt = Date.now();
+  session++;
+  $('#micBtn').textContent = '끝';
+  $('#micBtn').className = 'big rec';
+  $('#live').textContent = '듣는 중…';
+  startRec(session);
+}
+
+function stopListen() {
+  if (!listening) return;
+  listening = false;
+  session++;
+  try { rec && rec.stop(); } catch (_) {}
+  rec = null;
+  $('#micBtn').textContent = '듣기';
+  $('#micBtn').className = 'big';
+  setTimeout(finishClip, 350);
+}
+
+function finishClip() {
+  const c = clips[cur];
+  if (!c) return;
+  const heard = finals.join(' ').trim();
+  const cn = numbers(c.caption), hn = numbers(heard);
+  putResult({
+    file: c.file,
+    caption: c.caption,
+    heard,
+    sim: similarity(heard, c.caption),
+    num: numScore(cn, hn),
+    ms: Date.now() - startedAt,
+    at: new Date().toISOString()
+  });
+  paint();
+}
+
+/* ===== 요약·꺼내기 ===== */
+function showSummary() {
+  if (!results.length) { alert('아직 채점한 클립이 없어요.'); return; }
+  const n = results.length;
+  const avg = Math.round(results.reduce((a, r) => a + r.sim, 0) / n);
+  const numRuns = results.filter(r => r.num != null);
+  const numAvg = numRuns.length ? Math.round(100 * numRuns.reduce((a, r) => a + r.num, 0) / numRuns.length) : null;
+  $('#sumMeta').textContent = `완료 ${n} / ${clips.length} · 평균 유사도 ${avg}%` + (numAvg == null ? '' : ` · 숫자 일치 ${numAvg}%`);
+  const rows = results.slice().sort((a, b) => a.sim - b.sim);
+  $('#sumBody').innerHTML = '<table><tr><th>클립</th><th>유사도</th><th>숫자</th></tr>' +
+    rows.map(r => `<tr><td>${r.file.replace(/^clip_/, '').replace(/\.wav$/, '')}</td><td>${r.sim}%</td><td>${r.num == null ? '-' : Math.round(r.num * 100) + '%'}</td></tr>`).join('') +
+    '</table>';
+  $('#sumCard').classList.remove('hide');
+  $('#sumCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function copyResult() {
+  const txt = JSON.stringify(results, null, 1);
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(txt).then(
+      () => alert('복사했습니다.'),
+      () => alert('복사 실패 — 내려받기를 써주세요.')
+    );
+  } else {
+    alert('이 브라우저는 복사를 지원하지 않아요. 내려받기를 써주세요.');
+  }
+}
+
+function downloadResult() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(results, null, 1)], { type: 'application/json' }));
+  a.download = 'clip-score.json';
+  a.click();
+}
+
+/* ===== 버튼 ===== */
+$('#micBtn').onclick = () => (listening ? stopListen() : startListen());
+$('#prevBtn').onclick = () => { if (listening) return; if (cur > 0) { cur--; paint(); } };
+$('#nextBtn').onclick = () => { if (listening) return; if (cur < clips.length - 1) { cur++; paint(); } };
+$('#sumBtn').onclick = () => { if (!listening) showSummary(); };
+$('#copyBtn').onclick = () => { if (!listening) copyResult(); };
+$('#dlBtn').onclick = () => { if (!listening) downloadResult(); };
+$('#resetBtn').onclick = () => {
+  if (listening) return;
+  if (!confirm('채점 기록을 지우고 처음부터 할까요?')) return;
+  results = []; save(); cur = 0; paint();
+};
+
+/* ===== 시작 ===== */
+(function detectInApp() {
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK|NAVER\(inapp|FBAN|FBAV|Instagram|Line\//i.test(ua)) $('#inapp').classList.remove('hide');
+})();
+
+fetch('captions.json', { cache: 'no-store' })
+  .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+  .then(map => {
+    clips = Object.entries(map).map(([file, caption]) => ({ file, caption }));
+    results = load();
+    cur = Math.min(firstUnsaved(), clips.length - 1);
+    paint();
+  })
+  .catch(() => {
+    $('#caption').textContent = 'captions.json을 불러오지 못했어요. https 주소(깃허브 페이지)로 열어주세요.';
+    $('#fileName').textContent = '';
+    $('#micBtn').disabled = true;
+  });
+</script>
+</body>
+</html>
