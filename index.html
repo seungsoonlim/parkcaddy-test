@@ -126,6 +126,13 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
   <p class="heard" id="heard"></p>
 </div>
 
+<div class="card hide" id="narrowCard">
+  <p class="meta" id="narrowMeta"></p>
+  <p class="say" id="narrowQ"></p>
+  <div class="btns" id="narrowBtns"></div>
+  <p class="heard" id="narrowHeard"></p>
+</div>
+
 <div class="card hide" id="sumCard">
   <p class="meta" id="sumMeta"></p>
   <div id="sumBody"></div>
@@ -188,6 +195,7 @@ let idx = 0;
 let results = [];
 let t0 = 0;
 let busy = false;
+let runSaved = false;   // 이번 실행 요약을 이미 저장했는지 (중복 저장 방지)
 
 const $ = s => document.querySelector(s);
 
@@ -236,11 +244,12 @@ function render() {
     $('#micBtn').onclick = autoOn ? autoStop : autoStart;
   }
   $('#resultCard').classList.add('hide');
+  $('#narrowCard').classList.add('hide');
 }
 
 function setMode(m) {
   if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
-  mode = m; results = []; idx = 0;
+  mode = m; results = []; idx = 0; runSaved = false;
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   $('#sumCard').classList.add('hide');
   render();
@@ -253,7 +262,7 @@ const COND_HINT = {
 
 function setCond(c) {
   if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
-  cond = c; results = []; idx = 0;
+  cond = c; results = []; idx = 0; runSaved = false;
   document.querySelectorAll('#condSeg button').forEach(b => b.classList.toggle('on', b.dataset.cond === c));
   $('#condHint').textContent = COND_HINT[c];
   $('#sumCard').classList.add('hide');
@@ -262,7 +271,7 @@ function setCond(c) {
 
 function setLen(l) {
   if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
-  total = Number(l); results = []; idx = 0;
+  total = Number(l); results = []; idx = 0; runSaved = false;
   document.querySelectorAll('#lenSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.len) === total));
   $('#sumCard').classList.add('hide');
   render();
@@ -370,6 +379,42 @@ function parse(heard, par = 4) {
   return out;
 }
 
+// ---- 좁혀 묻기: 여러 후보 문장에서 칸별 후보를 모아 "삼? 사?"처럼 좁힌다 ----
+function parseAll(alts, par = 4) {
+  const list = (alts && alts.length ? alts : ['']).map(a => parse(a, par));
+  const cands = [0, 1, 2, 3].map(() => new Map());
+  list.forEach(p => p.got.forEach((v, i) => { if (v != null) cands[i].set(v, (cands[i].get(v) || 0) + 1); }));
+  return {
+    got: list[0].got,
+    cands: cands.map(m => [...m.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0])),
+    extra: list.flatMap(p => p.extra)
+  };
+}
+
+// 후보가 2개 이상인 칸만 묻는다 (많아야 2개로 좁혀 보여준다)
+function narrowQuestions(all) {
+  const qs = [];
+  all.cands.forEach((c, i) => {
+    const two = c.slice(0, 2);
+    if (two.length === 2 && two[0] !== two[1]) qs.push({ slot: i, options: two });
+  });
+  return qs;
+}
+
+// 대답("넷", "4", "네 명")에서 옵션 하나 고르기
+function matchAnswer(text, options) {
+  const s = String(text).replace(/[^가-힣0-9]/g, '');
+  let i = 0;
+  while (i < s.length) {
+    const n = readNumberAt(s, i);
+    if (n) {
+      if (options.includes(n.v)) return n.v;
+      i += n.len;
+    } else i++;
+  }
+  return null;
+}
+
 function scoreOne(heard, s) {
   const p = parse(heard, s.par);
   const ok = s.scores.map((v, i) => p.got[i] === v);
@@ -418,6 +463,8 @@ function listen() {
   rec.start();
 }
 
+let narrow = null;   // 좁혀 묻기 진행 상태
+
 function accept(alts) {
   const s = SENTENCES[idx];
   const ms = Date.now() - t0;
@@ -425,21 +472,36 @@ function accept(alts) {
   const scored = alts.map(a => scoreOne(a, s));
   const best = scored[0];
   const amb = scored.length > 1 ? scored.slice(1).some(x => x.all !== best.all) : false;
+  const all = parseAll(alts, s.par);
+  const qs = narrowQuestions(all);
+  busy = false;
+  if (qs.length) {
+    narrow = { alts, s, ms, amb, got: all.got.slice(), qs, qi: 0, tries: 0 };
+    showNarrow();
+    return;
+  }
+  finishResult(alts, s, ms, amb, all.got, 0);
+}
+
+function finishResult(alts, s, ms, amb, got, asked) {
+  if (results.some(r => r.i === idx)) return;   // 같은 홀이 여러 번 저장되는 것 방지
+  const ok = s.scores.map((v, i) => got[i] === v);
+  const right = ok.every(Boolean);
 
   results.push({
     i: idx, course: s.course, hole: s.hole, par: s.par,
-    want: s.scores, got: best.got, ok: best.ok,
+    want: s.scores, got, ok, asked,
     heard: alts[0] || '', alts, ms, ambiguous: amb
   });
 
   // 결과 카드
-  $('#verdict').textContent = best.all ? '전부 맞음' : `${best.ok.filter(x => !x).length}명 틀림`;
-  $('#verdict').className = 'tag ' + (best.all ? 'ok' : 'no');
+  $('#verdict').textContent = right ? '전부 맞음' : `${ok.filter(x => !x).length}명 틀림`;
+  $('#verdict').className = 'tag ' + (right ? 'ok' : 'no');
   $('#amb').textContent = amb ? '후보마다 결과가 다름' : '후보 일치';
   $('#amb').className = 'tag ' + (amb ? 'no' : '');
   $('#rows').innerHTML = s.scores.map((v, i) => {
-    const good = best.ok[i];
-    const g = best.got[i];
+    const good = ok[i];
+    const g = got[i];
     return `<div class="row"><span class="nm">${rosterNames()[i]}</span>
       <span class="v">${v}</span>
       <span class="v ${good ? 'good' : (g == null ? 'miss' : 'bad')}">${good ? '○' : (g == null ? '못 들음' : g)}</span></div>`;
@@ -454,6 +516,100 @@ function accept(alts) {
   btn.disabled = false;
   btn.textContent = '다음 문장';
   btn.onclick = next;
+}
+
+/* ===== 4-1. 좁혀 묻기 ("삼? 사?") ===== */
+function say(text) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR';
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function showNarrow() {
+  const q = narrow.qs[narrow.qi];
+  const qText = `${rosterNames()[q.slot]}, ${SINO[q.options[0]]}? ${SINO[q.options[1]]}?`;
+  $('#narrowMeta').textContent = `조금 애매해요 (${narrow.qi + 1} / ${narrow.qs.length})`;
+  $('#narrowQ').textContent = qText;
+  $('#narrowHeard').textContent = '들은 말: ' + (narrow.alts[0] || '(없음)');
+  $('#narrowBtns').innerHTML = q.options
+    .map(v => `<button class="big ghost" onclick="narrowPick(${v})">${SINO[v]}</button>`).join('');
+  $('#narrowCard').classList.remove('hide');
+  $('#resultCard').classList.add('hide');
+  $('#narrowCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const btn = $('#micBtn');
+  btn.textContent = '답하기';
+  btn.disabled = false;
+  btn.onclick = listenAnswer;
+  say(qText);
+}
+
+function narrowPick(v) {
+  if (!narrow) return;
+  narrow.got[narrow.qs[narrow.qi].slot] = v;
+  narrow.qi++;
+  narrow.tries = 0;
+  if (narrow.qi < narrow.qs.length) showNarrow();
+  else endNarrow();
+}
+
+function endNarrow() {
+  const { alts, s, ms, amb, got, qs } = narrow;
+  narrow = null;
+  $('#narrowCard').classList.add('hide');
+  finishResult(alts, s, ms, amb, got, qs.length);
+}
+
+function listenAnswer() {
+  if (busy || !narrow) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  const q = narrow.qs[narrow.qi];
+  const btn = $('#micBtn');
+  busy = true;
+  btn.textContent = '듣는 중…';
+  btn.disabled = true;
+  const rec = new SR();
+  rec.lang = 'ko-KR';
+  rec.maxAlternatives = 3;
+  rec.onresult = e => {
+    const r = e.results[0];
+    const alts = [];
+    for (let i = 0; i < r.length; i++) alts.push(r[i].transcript.trim());
+    logEvent('narrow_answer', { slot: q.slot, options: q.options, heard: alts[0] || '' });
+    let v = null;
+    for (const a of alts) { v = matchAnswer(a, q.options); if (v !== null) break; }
+    busy = false;
+    btn.disabled = false;
+    btn.textContent = '답하기';
+    btn.onclick = listenAnswer;
+    if (!narrow) return;
+    if (v !== null) return narrowPick(v);
+    narrow.tries++;
+    if (narrow.tries <= 1) {
+      $('#narrowHeard').textContent = '못 알아들었어요. 다시: ' + (alts[0] || '(없음)');
+      say(`다시요. ${SINO[q.options[0]]}? ${SINO[q.options[1]]}?`);
+    } else {
+      // 두 번 못 알아들으면 이 칸은 비워 둔다 (추측해서 저장하지 않는다)
+      narrow.got[q.slot] = null;
+      narrow.qi++;
+      narrow.tries = 0;
+      if (narrow.qi < narrow.qs.length) showNarrow();
+      else endNarrow();
+    }
+  };
+  rec.onerror = e => {
+    busy = false;
+    btn.disabled = false;
+    btn.textContent = '답하기';
+    logEvent('narrow_error', { code: e.error });
+    if (e.error === 'not-allowed') alert('마이크 권한을 허용해주세요.');
+  };
+  rec.start();
 }
 
 function next() {
@@ -491,6 +647,7 @@ function finish() {
       <tr><td>문장 통째로 맞음</td><td><b>${sentOk} / ${n}</b> (${Math.round(sentOk / n * 100)}%)</td></tr>
       <tr><td>숫자 단위 정확도</td><td><b>${slotOk} / ${slotTotal}</b> (${Math.round(slotOk / slotTotal * 100)}%)</td></tr>
       <tr><td>평균 응답 시간</td><td>${(avgMs / 1000).toFixed(1)}초</td></tr>
+      <tr><td>좁혀 묻기</td><td>${results.filter(r => r.asked).length}문장 · 다시 물음 ${results.reduce((a, r) => a + (r.asked || 0), 0)}회</td></tr>
       ${rosterNames().map((nm, i) => `<tr><td>${nm}</td><td>${perName[i]} / ${n}</td></tr>`).join('')}
     </table>
     <p class="meta" style="margin-top:12px">틀린 문장</p>
@@ -499,14 +656,17 @@ function finish() {
       ${results.filter(r => !r.ok.every(Boolean)).map(r => `<tr><td>${r.course}${r.hole}</td><td>${r.want.join(' ')}</td><td>${r.got.map(g => g == null ? '-' : g).join(' ')}</td></tr>`).join('') || '<tr><td colspan="3">없음</td></tr>'}
     </table>`;
 
-  // 저장
-  const run = { at: new Date().toISOString(), mode, cond, sentOk, n, slotOk, slotTotal, avgMs, results };
-  try {
-    const all = JSON.parse(localStorage.getItem('pc-test') || '[]');
-    all.push(run);
-    localStorage.setItem('pc-test', JSON.stringify(all));
-    localStorage.removeItem('pc-test-live');
-  } catch (_) {}
+  // 저장 (한 실행에 한 번만 — 그만과 마지막 문장이 겹쳐도 중복 저장 안 함)
+  if (!runSaved) {
+    runSaved = true;
+    const run = { at: new Date().toISOString(), mode, cond, sentOk, n, slotOk, slotTotal, avgMs, results };
+    try {
+      const all = JSON.parse(localStorage.getItem('pc-test') || '[]');
+      all.push(run);
+      localStorage.setItem('pc-test', JSON.stringify(all));
+      localStorage.removeItem('pc-test-live');
+    } catch (_) {}
+  }
 
   const btn = $('#micBtn');
   btn.textContent = '결과 복사';
@@ -528,7 +688,9 @@ function copyResult() {
 function resetRun() {
   if (results.length && !confirm('기록을 지우고 처음부터 할까요?')) return;
   if (autoOn) autoStop();
-  results = []; idx = 0;
+  narrow = null;
+  $('#narrowCard').classList.add('hide');
+  results = []; idx = 0; runSaved = false;
   try { localStorage.removeItem('pc-test-live'); } catch (_) {}
   $('#sumCard').classList.add('hide');
   $('#runCard').classList.remove('hide');
@@ -592,14 +754,16 @@ function loopAuto() {
   rec.lang = 'ko-KR';
   rec.continuous = true;
   rec.interimResults = true;
-  rec.maxAlternatives = 1;
+  rec.maxAlternatives = 3;
   rec.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      const txt = ((r[0] && r[0].transcript) || '').trim();
+      const alts = [];
+      for (let k = 0; k < r.length; k++) alts.push(((r[k] && r[k].transcript) || '').trim());
+      const txt = alts[0] || '';
       if (!r.isFinal) { if (txt) $('#autoLive').textContent = txt; continue; }
       $('#autoLive').textContent = txt;
-      handleAuto(txt);
+      handleAuto(txt, alts);
     }
   };
   rec.onerror = e => {
@@ -610,15 +774,23 @@ function loopAuto() {
   try { rec.start(); } catch (_) {}
 }
 
-function handleAuto(text) {
+function handleAuto(text, alts) {
   if (!text) return;
+  if (narrow || results.some(r => r.i === idx)) return;   // 되묻는 중이거나 이미 기록된 홀은 무시
   autoStats.heard++;
   const s = SENTENCES[idx];
   if (!s) { autoStop(); return; }
+  const list = (alts && alts.length ? alts : [text]).filter(Boolean);
+  logEvent('result_alts', { idx, alts: list.slice(0, 3) });
+  // 후보 중 "4명 숫자 4개, 여분 없음"을 처음 만족하는 후보를 쓴다 (n-best 활용)
+  let chosen = null;
+  for (const a of list) {
+    const q = parse(a, s.par);
+    if (q.got.every(v => v !== null && v >= 1 && v <= 10) && !q.extra.length) { chosen = a; break; }
+  }
   const p = parse(text, s.par);
-  const four = p.got.every(v => v !== null && v >= 1 && v <= 10);
   const note = $('#autoNote');
-  if (!four || p.extra.length) {
+  if (!chosen) {
     autoStats.reject++;
     note.style.display = 'block';
     note.textContent = p.extra.length
@@ -628,7 +800,7 @@ function handleAuto(text) {
     return;
   }
   autoStats.hit++;
-  accept([text]);
+  accept([chosen]);
   if (results.length && results[results.length - 1].ok.every(Boolean)) autoStats.ok++;
   autoPaint();
   $('#micBtn').textContent = '그만';

@@ -16,8 +16,8 @@ let mode = 'num';
 let roster = NAMES.map(n => ({ name: n, aliases: [n] }));
 function saveRoster(r) { roster = r; }
 `;
-const run = new Function(setup + code + '; return { parse, setMode: m => mode = m, saveRoster };');
-const { parse, setMode, saveRoster } = run();
+const run = new Function(setup + code + '; return { parse, parseAll, narrowQuestions, matchAnswer, setMode: m => mode = m, saveRoster };');
+const { parse, parseAll, narrowQuestions, matchAnswer, setMode, saveRoster } = run();
 
 let fail = 0;
 function eq(label, actual, expected) {
@@ -58,6 +58,19 @@ saveRoster([
 ]);
 p = parse('김종두 3타 박 사장사 이사장 3 최 사장 3');
 eq('실제 이름 등록 + 비슷한 소리(김종두→김정도)', p.got, [3, 4, 3, 3]);
+
+// ---- 좁혀 묻기 ----
+setMode('num');
+let all = parseAll(['4 4 4 4', '4 4 4 5']);
+eq('parseAll 칸별 후보', all.cands, [[4], [4], [4], [4, 5]]);
+eq('narrowQuestions (4? 5?)', narrowQuestions(all), [{ slot: 3, options: [4, 5] }]);
+eq('후보가 같으면 안 묻음', narrowQuestions(parseAll(['4 4 4 4', '4 4 4 4'])), []);
+eq('한 후보뿐인 칸은 안 묻음', narrowQuestions(parseAll(['445', '444'])), [{ slot: 2, options: [5, 4] }]);
+eq('대답 "넷"', matchAnswer('넷', [4, 5]), 4);
+eq('대답 "5"', matchAnswer('5', [4, 5]), 5);
+eq('대답 "오"', matchAnswer('오', [4, 5]), 5);
+eq('대답 "네 명이요"', matchAnswer('네 명이요', [4, 5]), 4);
+eq('대답 "몰라"', matchAnswer('몰라', [4, 5]), null);
 
 console.log(fail === 0 ? 'ALL PASS' : `${fail} FAIL`);
 process.exit(fail ? 1 : 0);
