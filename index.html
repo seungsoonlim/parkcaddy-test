@@ -48,7 +48,7 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
   지금은 카톡·네이버 <b>안 브라우저</b>입니다. 여기서 하면 결과가 저장되지 않아요.
   <button onclick="openInChrome()" style="display:block;width:100%;margin-top:10px;height:52px;border:0;border-radius:10px;background:var(--warn);color:#fff;font-size:19px;font-weight:800">크롬으로 열기</button>
 </div>
-<p class="sub">9문장(1코스)이면 판단됩니다. <span style="font-size:13px;color:var(--gray)">v2-2026-12-15</span></p>
+<p class="sub">9문장(1코스)이면 판단됩니다. <span style="font-size:13px;color:var(--gray)">v3-2026-12-15</span></p>
 <p style="margin:-4px 0 12px"><a href="data/test-audio/index.html" style="display:inline-block;font-size:15px;font-weight:700;color:var(--green);text-decoration:none;border:2px solid var(--green);border-radius:10px;padding:6px 12px">현장 클립 듣기 (78개) →</a></p>
 
 <div class="card" id="rosterCard" style="padding:0;overflow:hidden">
@@ -106,6 +106,26 @@ pre{font-size:13px;white-space:pre-wrap;word-break:break-all;background:var(--pa
 <div class="seg" id="optSeg">
   <button data-opt="manual" class="on">버튼 눌러서</button>
   <button data-opt="auto">자동 (버튼 없이)</button>
+  <button data-opt="record">현장 기록</button>
+</div>
+
+<div class="card hide" id="recCard">
+  <p class="meta" id="recMeta">A코스 1번 홀 · 파 4</p>
+  <div class="seg" id="courseSeg" style="margin-bottom:10px">
+    <button data-course="A" class="on">A</button>
+    <button data-course="B">B</button>
+    <button data-course="C">C</button>
+    <button data-course="D">D</button>
+  </div>
+  <p id="recLive" style="font-size:22px;font-weight:700;line-height:1.45;color:var(--gray)">—</p>
+  <div id="recSlots" style="display:flex;gap:6px;margin:10px 0"></div>
+  <p class="heard" id="recList" style="font-size:16px"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button class="small" id="recRedo" style="height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--card);font:inherit;font-weight:700">이 홀 다시</button>
+    <button class="small" id="recCopy" style="height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--card);font:inherit;font-weight:700">기록 복사</button>
+    <button class="small" id="recDl" style="height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--card);font:inherit;font-weight:700">녹음 내려받기</button>
+  </div>
+  <p class="meta" id="recRecState" style="margin-top:8px"></p>
 </div>
 
 <div class="card hide" id="autoCard">
@@ -243,6 +263,7 @@ function render() {
     $('#micBtn').textContent = autoOn ? '그만' : '자동 시작';
     $('#micBtn').onclick = autoOn ? autoStop : autoStart;
   }
+  if (opt === 'record') paintRec();
   $('#resultCard').classList.add('hide');
   $('#narrowCard').classList.add('hide');
 }
@@ -686,6 +707,15 @@ function copyResult() {
 }
 
 function resetRun() {
+  if (opt === 'record') {
+    if (!fieldLog.length && !recGot.some(v => v !== null)) return;
+    if (!confirm('현장 기록을 지울까요?')) return;
+    if (recOn) recStop();
+    fieldLog = []; recHole = 0; recGot = [null, null, null, null]; recHeard = [];
+    try { localStorage.removeItem(FIELD_KEY); } catch (_) {}
+    paintRec();
+    return;
+  }
   if (results.length && !confirm('기록을 지우고 처음부터 할까요?')) return;
   if (autoOn) autoStop();
   narrow = null;
@@ -707,9 +737,12 @@ let autoStats = { heard: 0, hit: 0, ok: 0, reject: 0 };
 function setOpt(o) {
   if (results.length && !confirm('진행 기록이 지워집니다. 바꿀까요?')) return;
   if (autoOn) autoStop();
+  if (recOn) recStop();
   opt = o; results = []; idx = 0;
   document.querySelectorAll('#optSeg button').forEach(b => b.classList.toggle('on', b.dataset.opt === o));
   $('#autoCard').classList.toggle('hide', o !== 'auto');
+  $('#recCard').classList.toggle('hide', o !== 'record');
+  $('#runCard').classList.toggle('hide', o === 'record');
   $('#sumCard').classList.add('hide');
   render();
 }
@@ -808,6 +841,187 @@ function handleAuto(text, alts) {
   $('#micBtn').disabled = false;
   setTimeout(() => { if (autoOn && idx < total) next(); }, 1500);
 }
+
+/* ===== 6-3. 현장 기록 모드 (동시 녹음) ===== */
+const FIELD_KEY = 'pc-field';
+let recOn = false, recRec = null, recHole = 0, recGot = [null, null, null, null], recHeard = [];
+let fieldLog = [];
+let courseSel = 'A';
+let recMedia = null, recStream = null, recDB = null;
+
+try { fieldLog = JSON.parse(localStorage.getItem(FIELD_KEY) || '[]') || []; } catch (_) { fieldLog = []; }
+
+function beep(f = 880, ms = 120) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+    g.gain.value = 0.08; o.start();
+    setTimeout(() => { try { o.stop(); ctx.close(); } catch (_) {} }, ms);
+  } catch (_) {}
+}
+
+function openRecDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('pc-rec', 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('chunks')) r.result.createObjectStore('chunks', { autoIncrement: true }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function recDBPut(db, blob) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction('chunks', 'readwrite');
+    tx.objectStore('chunks').add({ at: Date.now(), blob });
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+function recDBAll(db) {
+  return new Promise((res, rej) => {
+    const out = [];
+    const req = db.transaction('chunks', 'readonly').objectStore('chunks').openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (c) { out.push(c.value); c.continue(); } else res(out);
+    };
+    req.onerror = () => rej(req.error);
+  });
+}
+
+async function startFieldRec() {
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recDB = await openRecDB();
+    const mime = window.MediaRecorder && MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+    recMedia = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined);
+    recMedia.ondataavailable = e => { if (e.data && e.data.size && recDB) recDBPut(recDB, e.data).catch(() => {}); };
+    recMedia.start(5000);
+    $('#recRecState').textContent = '녹음 중 (5초 단위로 보관)';
+  } catch (e) {
+    $('#recRecState').textContent = '녹음 실패 — 인식만 계속합니다';
+  }
+}
+
+function stopFieldRec() {
+  try { if (recMedia && recMedia.state !== 'inactive') recMedia.stop(); } catch (_) {}
+  try { if (recStream) recStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+  recMedia = null; recStream = null;
+  if ($('#recRecState')) $('#recRecState').textContent = '녹음 멈춤';
+}
+
+async function recStart() {
+  if (recOn) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('이 브라우저는 음성인식을 지원하지 않습니다. 크롬으로 열어주세요.'); return; }
+  recOn = true;
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+  startFieldRec();
+  paintRec();
+  loopRec();
+}
+
+function recStop() {
+  if (!recOn) return;
+  recOn = false;
+  try { recRec && recRec.stop(); } catch (_) {}
+  recRec = null;
+  stopFieldRec();
+  try { wakeLock && wakeLock.release(); } catch (_) {}
+  wakeLock = null;
+  paintRec();
+}
+
+function loopRec() {
+  if (!recOn) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const r = new SR();
+  recRec = r;
+  r.lang = 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+  r.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i];
+      const alts = [];
+      for (let k = 0; k < res.length; k++) alts.push(((res[k] && res[k].transcript) || '').trim());
+      const txt = alts[0] || '';
+      if (!res.isFinal) { if (txt) $('#recLive').textContent = txt; continue; }
+      $('#recLive').textContent = txt;
+      onHoleFinal(alts);
+    }
+  };
+  r.onerror = e => {
+    logEvent('field_error', { code: e.error });
+    if (e.error === 'not-allowed') { alert('마이크 권한을 허용해주세요.'); recStop(); }
+  };
+  r.onend = () => { if (recOn) setTimeout(() => { if (recOn) loopRec(); }, 250); };
+  try { r.start(); } catch (_) {}
+}
+
+function onHoleFinal(alts) {
+  if (!alts || !alts.length) return;
+  if (recGot.every(v => v !== null)) return;
+  const par = (PAR[courseSel] || PAR.A)[Math.min(recHole, 8)] || 4;
+  for (const a of alts) {
+    if (!a) continue;
+    const p = parse(a, par);
+    p.got.forEach((v, i) => { if (v != null && recGot[i] === null) recGot[i] = v; });
+  }
+  recHeard.push(alts[0]);
+  paintRec();
+  if (recGot.every(v => v !== null)) saveHole();
+}
+
+function saveHole() {
+  fieldLog.push({ course: courseSel, hole: recHole + 1, got: recGot.slice(), heard: recHeard.slice(), at: new Date().toISOString() });
+  try { localStorage.setItem(FIELD_KEY, JSON.stringify(fieldLog)); } catch (_) {}
+  beep(990, 150);
+  recHole++;
+  recGot = [null, null, null, null];
+  recHeard = [];
+  if (recHole >= 9) { recStop(); beep(660, 300); }
+  paintRec();
+}
+
+function paintRec() {
+  const par = (PAR[courseSel] || PAR.A)[Math.min(recHole, 8)] || 4;
+  $('#recMeta').textContent = `${courseSel}코스 ${Math.min(recHole + 1, 9)}번 홀 · 파 ${par} · 저장 ${fieldLog.length}홀`;
+  const names = rosterNames();
+  $('#recSlots').innerHTML = recGot.map((v, i) =>
+    `<span style="flex:1;text-align:center;padding:8px 4px;border-radius:10px;background:${v == null ? 'var(--line)' : 'var(--okbg)'};font-weight:800;font-size:16px">${names[i] || (i + 1) + '번'}<br>${v == null ? '-' : v}</span>`).join('');
+  $('#recList').textContent = fieldLog.slice(-4).map(h => `${h.course}${h.hole}: ${h.got.map(v => v == null ? '?' : v).join(' ')}`).join(' · ');
+  const mb = $('#micBtn');
+  mb.textContent = recOn ? '멈추기' : '기록 시작';
+  mb.className = 'big' + (recOn ? ' rec' : '');
+  mb.onclick = recOn ? recStop : recStart;
+}
+
+async function downloadFieldRec() {
+  try {
+    if (!recDB) recDB = await openRecDB();
+    const all = await recDBAll(recDB);
+    if (!all.length) { alert('녹음이 없어요.'); return; }
+    const type = ((all.find(x => x.blob && x.blob.type) || {}).blob || {}).type || 'audio/webm';
+    const blob = new Blob(all.map(x => x.blob), { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'field-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.webm';
+    a.click();
+  } catch (e) { alert('내려받기 실패: ' + e.message); }
+}
+
+document.querySelectorAll('#courseSeg button').forEach(b => b.onclick = () => {
+  if (recOn) return;
+  courseSel = b.dataset.course;
+  document.querySelectorAll('#courseSeg button').forEach(x => x.classList.toggle('on', x === b));
+  paintRec();
+});
+$('#recRedo').onclick = () => { if (recOn) return; recGot = [null, null, null, null]; recHeard = []; paintRec(); };
+$('#recCopy').onclick = () => {
+  const txt = JSON.stringify(fieldLog, null, 1);
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => alert('복사했습니다.'), () => alert('복사 실패'));
+  else alert('복사를 지원하지 않아요.');
+};
+$('#recDl').onclick = downloadFieldRec;
 
 // 중간에 멈췄으면 이어서
 (function resume() {
